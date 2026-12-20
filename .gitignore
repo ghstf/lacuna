@@ -8,3 +8,6 @@ devenv.local.yaml
 
 # rust
 target/
+
+# web
+dist/

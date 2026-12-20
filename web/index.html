@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#08060c">
+
+    <title>Lacuna</title>
+
+    <link data-trunk rel="rust" href="../app/Cargo.toml" data-wasm-opt="0">
+    <link data-trunk rel="copy-file" href="_headers">
+    <link data-trunk rel="copy-file" href="style.css">
+    <link data-trunk rel="copy-file" href="bootstrap.js">
+    <link data-trunk rel="copy-dir" href="fonts">
+    <link data-trunk rel="copy-file" href="cursor.png">
+
+    <link rel="stylesheet" href="./style.css">
+    <script src="./coi-serviceworker.js"></script>
+    <script type="module" src="./bootstrap.js"></script>
+  </head>
+
+  <body>
+    <main id="instrument" hidden>
+      <canvas id="lacuna" aria-label="Lacuna stereo output"></canvas>
+
+      <div class="master-panel" aria-label="Master controls">
+        <label class="volume-control" for="volume">
+          <span>Volume</span>
+          <input id="volume" type="range" min="0" max="1" step="0.01" value="0.5">
+          <output id="volume-value" for="volume">50%</output>
+        </label>
+
+        <button id="mute" type="button" aria-pressed="false">Mute</button>
+      </div>
+    </main>
+
+    <section id="welcome" aria-labelledby="title">
+      <h1 id="title">Lacuna</h1>
+      <button id="start" type="button" disabled>Begin</button>
+      <p id="status" role="status">Loading the instrument…</p>
+      <noscript>Enable JavaScript to play Lacuna.</noscript>
+    </section>
+  </body>
+</html>

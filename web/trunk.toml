@@ -1,0 +1,25 @@
+[build]
+target = "index.html"
+dist = "../dist"
+release = true
+public_url = "./"
+inject_scripts = false
+
+[watch]
+watch = ["../app", "../lib", ".", "../Cargo.toml", "../Cargo.lock"]
+ignore = ["../target", "../dist"]
+
+[serve]
+addresses = ["127.0.0.1"]
+port = 8080
+no_spa = true
+
+[serve.headers]
+Cross-Origin-Opener-Policy = "same-origin"
+Cross-Origin-Embedder-Policy = "require-corp"
+Cross-Origin-Resource-Policy = "same-origin"
+
+[[hooks]]
+stage = "post_build"
+command = "sh"
+command_arguments = ["manifest.sh"]
