@@ -4,6 +4,17 @@ version = 1
 # Shared musical clock (beats per minute, four beats per bar).
 [music]
 tempo = 110.0
+scales = ["minor"] # Allowed: minor, major, dorian, phrygian, harmonic_minor
+register = 2       # Pad chord register (0–3)
+
+# Default progression behavior; emotion palettes shape these controls.
+[music.harmony]
+pace = 0.75
+movement = 0.4
+tension = 0.25
+evolve = 0.25
+breath = 0.3
+gravity = 0.6
 
 # Bass family transitions, in bars.
 [bass]
@@ -86,6 +97,30 @@ decay = 0.35      # Hit tail length
 corrosion = 0.40  # Saturation and impact
 level = 0.62      # Voice output level
 
+# Pad synthesis and internal reverb (normalized controls).
+[pad]
+low_cut = 0.2     # Source high-pass cutoff
+level = 0.72      # Source output level
+
+[pad.timbre]
+bloom = 0.38
+fade = 0.65
+color = 0.48
+glass = 0.35
+shadow = 0.4
+drift = 0.3
+motion = 0.25
+unison = 0.45
+detune = 0.3
+width = 0.85
+breath = 0.25
+swarm = 0.25
+clash = 0.15
+shimmer = 0.45
+space = 0.65
+depth = 0.65
+erosion = 0.12
+
 # Instrument-bus compression and kick ducking. Drums are added afterward.
 [master]
 squash = 0.75
@@ -101,6 +136,7 @@ follow_seconds = 7.5
 # Each emotion defines a sound palette and post-voice mix gains.
 
 [emotions.grief.bass]
+activity = 0.18
 morph = 0.25
 warp = 0.12
 sub = 0.65
@@ -121,6 +157,7 @@ corrosion = 0.18
 gain = 0.3
 
 [emotions.dread.bass]
+activity = 0.3
 morph = 0.4
 warp = 0.35
 sub = 0.65
@@ -141,6 +178,7 @@ corrosion = 0.5
 gain = 0.4
 
 [emotions.panic.bass]
+activity = 0.85
 morph = 0.65
 warp = 0.65
 sub = 0.4
@@ -161,6 +199,7 @@ corrosion = 0.9
 gain = 0.75
 
 [emotions.bloom.bass]
+activity = 0.46
 morph = 0.38
 warp = 0.12
 sub = 0.68
@@ -181,6 +220,7 @@ corrosion = 0.12
 gain = 0.45
 
 [emotions.void.bass]
+activity = 0.04
 morph = 0.1
 warp = 0.03
 sub = 0.8
@@ -201,6 +241,7 @@ corrosion = 0.04
 gain = 0
 
 [emotions.dream.bass]
+activity = 0.12
 morph = 0.3
 warp = 0.08
 sub = 0.6
@@ -219,3 +260,183 @@ tone = 0.15
 decay = 0.6
 corrosion = 0.08
 gain = 0.225
+
+[emotions.grief.pad]
+gain = 0.72
+
+[emotions.grief.pad.parameters]
+bloom = 0.65
+fade = 0.8
+color = 0.35
+glass = 0.2
+shadow = 0.55
+drift = 0.25
+motion = 0.18
+unison = 0.65
+detune = 0.24
+width = 0.85
+breath = 0.16
+swarm = 0.18
+clash = 0.1
+shimmer = 0.3
+space = 0.75
+depth = 0.75
+erosion = 0.02
+
+[emotions.grief.harmony]
+pace = 0.8
+movement = 0.25
+tension = 0.25
+evolve = 0.1
+breath = 0.7
+gravity = 0.8
+
+[emotions.dread.pad]
+gain = 0.52
+
+[emotions.dread.pad.parameters]
+bloom = 0.4
+fade = 0.65
+color = 0.2
+glass = 0.35
+shadow = 0.75
+drift = 0.35
+motion = 0.12
+unison = 0.58
+detune = 0.32
+width = 0.92
+breath = 0.22
+swarm = 0.42
+clash = 0.4
+shimmer = 0.2
+space = 0.7
+depth = 0.8
+erosion = 0.1
+
+[emotions.dread.harmony]
+pace = 0.65
+movement = 0.3
+tension = 0.75
+evolve = 0.25
+breath = 0.6
+gravity = 0.85
+
+[emotions.panic.pad]
+gain = 0.18
+
+[emotions.panic.pad.parameters]
+bloom = 0.05
+fade = 0.12
+color = 0.55
+glass = 0.65
+shadow = 0.3
+drift = 0.75
+motion = 0.65
+unison = 0.4
+detune = 0.5
+width = 0.6
+breath = 0.25
+swarm = 0.78
+clash = 0.75
+shimmer = 0.45
+space = 0.25
+depth = 0.3
+erosion = 0.35
+
+[emotions.panic.harmony]
+pace = 0.25
+movement = 0.9
+tension = 0.9
+evolve = 0.85
+breath = 0.15
+gravity = 0.15
+
+[emotions.bloom.pad]
+gain = 0.86
+
+[emotions.bloom.pad.parameters]
+bloom = 0.7
+fade = 0.8
+color = 0.8
+glass = 0.72
+shadow = 0.1
+drift = 0.42
+motion = 0.34
+unison = 0.9
+detune = 0.22
+width = 1.0
+breath = 0.22
+swarm = 0.16
+clash = 0.03
+shimmer = 0.78
+space = 0.86
+depth = 0.8
+erosion = 0.02
+
+[emotions.bloom.harmony]
+pace = 0.6
+movement = 0.62
+tension = 0.2
+evolve = 0.28
+breath = 0.6
+gravity = 0.48
+
+[emotions.void.pad]
+gain = 0.58
+
+[emotions.void.pad.parameters]
+bloom = 0.9
+fade = 0.95
+color = 0.1
+glass = 0.1
+shadow = 0.9
+drift = 0.08
+motion = 0.08
+unison = 0.55
+detune = 0.16
+width = 0.9
+breath = 0.12
+swarm = 0.1
+clash = 0.04
+shimmer = 0.1
+space = 0.95
+depth = 0.95
+erosion = 0.01
+
+[emotions.void.harmony]
+pace = 1.0
+movement = 0.04
+tension = 0.08
+evolve = 0.02
+breath = 0.95
+gravity = 0.98
+
+[emotions.dream.pad]
+gain = 0.82
+
+[emotions.dream.pad.parameters]
+bloom = 0.85
+fade = 0.9
+color = 0.7
+glass = 0.85
+shadow = 0.12
+drift = 0.65
+motion = 0.26
+unison = 0.85
+detune = 0.3
+width = 1.0
+breath = 0.28
+swarm = 0.2
+clash = 0.02
+shimmer = 0.9
+space = 0.9
+depth = 0.85
+erosion = 0.0
+
+[emotions.dream.harmony]
+pace = 0.7
+movement = 0.55
+tension = 0.1
+evolve = 0.2
+breath = 0.75
+gravity = 0.45

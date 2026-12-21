@@ -1,5 +1,7 @@
 use serde::Deserialize;
 
+use crate::{music::harmony::HarmonyParameters, voices::pad::PadTimbre};
+
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BassMood {
@@ -12,6 +14,7 @@ pub struct BassMood {
     pub release: f32,
     pub drive: f32,
     pub gain: f32,
+    pub activity: f32,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize)]
@@ -28,9 +31,18 @@ pub struct PercussionMood {
 
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct PadMood {
+    pub parameters: PadTimbre,
+    pub gain: f32,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Mood {
     pub bass: BassMood,
     pub percussion: PercussionMood,
+    pub pad: PadMood,
+    pub harmony: HarmonyParameters,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize)]
@@ -83,6 +95,7 @@ impl EmotionConfig {
                         ("release", b.release),
                         ("drive", b.drive),
                         ("gain", b.gain),
+                        ("activity", b.activity),
                     ][..],
                 ),
                 (
@@ -97,6 +110,9 @@ impl EmotionConfig {
                         ("gain", p.gain),
                     ][..],
                 ),
+                ("harmony", &mood.harmony.continuous()[..]),
+                ("pad.parameters", &mood.pad.parameters.continuous()[..]),
+                ("pad", &[("gain", mood.pad.gain)][..]),
             ] {
                 for (parameter, value) in values {
                     if !(0.0..=1.0).contains(value) {

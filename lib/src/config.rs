@@ -2,8 +2,10 @@ use serde::Deserialize;
 
 use crate::{
     effects::compressor::CompressorParameters,
+    music::harmony::{HarmonyParameters, Scale},
     voices::{
         bass::{BassParameters, distortion::DistortionParameters},
+        pad::PadParameters,
         percussion::PercussionParameters,
     },
 };
@@ -11,7 +13,7 @@ use crate::{
 mod emotions;
 mod families;
 
-pub use emotions::{BassMood, EmotionConfig, Mood, PercussionMood};
+pub use emotions::{BassMood, EmotionConfig, Mood, PadMood, PercussionMood};
 
 pub use families::BassFamilies;
 pub(crate) use families::{BassFamilyShape, FamilyRange};
@@ -24,6 +26,7 @@ pub struct Config {
     pub emotions: EmotionConfig,
     pub bass: BassConfig,
     pub percussion: PercussionParameters,
+    pub pad: PadParameters,
     pub master: CompressorParameters,
 }
 
@@ -31,6 +34,9 @@ pub struct Config {
 #[serde(deny_unknown_fields)]
 pub struct MusicConfig {
     pub tempo: f32,
+    pub scales: Vec<Scale>,
+    pub register: u8,
+    pub harmony: HarmonyParameters,
 }
 
 #[derive(Debug, Deserialize)]
@@ -97,6 +103,32 @@ impl Config {
 
         if !duration.is_finite() || duration <= 0.0 {
             return Err("bass.transition_bars: expected a finite positive duration".into());
+        }
+
+        if definition.music.scales.is_empty() {
+            return Err("music.scales: expected at least one scale".into());
+        }
+        if definition.music.register > 3 {
+            return Err("music.register: expected a register between 0 and 3".into());
+        }
+        for (prefix, values) in [
+            ("music.harmony", &definition.music.harmony.continuous()[..]),
+            ("pad.timbre", &definition.pad.timbre.continuous()[..]),
+            (
+                "pad",
+                &[
+                    ("low_cut", definition.pad.low_cut),
+                    ("level", definition.pad.level),
+                ][..],
+            ),
+        ] {
+            for (name, value) in values {
+                if !(0.0..=1.0).contains(value) {
+                    return Err(format!(
+                        "{prefix}.{name}: expected a finite value between 0 and 1"
+                    ));
+                }
+            }
         }
 
         definition.bass.families.validate()?;

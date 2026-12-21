@@ -1,8 +1,9 @@
 use rand::{RngExt, SeedableRng, rngs::SmallRng};
 
 use crate::{
-    config::{BassMood, Config, Mood, PercussionMood},
-    voices::{bass::timbre::BassTimbre, percussion::PercussionParameters},
+    config::{BassMood, Config, Mood, PadMood, PercussionMood},
+    music::harmony::HarmonyParameters,
+    voices::{bass::timbre::BassTimbre, pad::PadParameters, percussion::PercussionParameters},
 };
 
 use super::field::{EmotionField, weights};
@@ -13,6 +14,11 @@ pub struct SoundTargets {
     pub bass: BassTimbre,
     pub bass_motion: f32,
     pub percussion: PercussionParameters,
+    pub pad: PadParameters,
+    pub pad_gain: f32,
+    pub bass_activity: f32,
+    pub harmony: HarmonyParameters,
+    pub harmony_weights: [f32; 6],
     pub bass_gain: f32,
     pub percussion_gain: f32,
 }
@@ -23,6 +29,11 @@ impl SoundTargets {
             bass: BassTimbre::new(config.bass.parameters, config.bass.distortion),
             bass_motion: config.bass.parameters.motion,
             percussion: config.percussion,
+            pad: config.pad,
+            pad_gain: 1.0,
+            bass_activity: 0.0,
+            harmony: config.music.harmony,
+            harmony_weights: [1.0 / 6.0; 6],
             bass_gain: 1.0,
             percussion_gain: 1.0,
         }
@@ -37,7 +48,8 @@ pub struct EmotionSound {
     selected: Option<usize>,
     random: SmallRng,
     bloom_phase: f32,
-    gains: [f32; 2],
+    gains: [f32; 3],
+    harmony_weights: [f32; 6],
 }
 
 impl EmotionSound {
@@ -55,7 +67,8 @@ impl EmotionSound {
             selected: None,
             random,
             bloom_phase: 0.0,
-            gains: [initial.bass.gain, initial.percussion.gain],
+            gains: [initial.bass.gain, initial.percussion.gain, initial.pad.gain],
+            harmony_weights: [1.0 / 6.0; 6],
         }
     }
 
@@ -84,6 +97,13 @@ impl EmotionSound {
         let sounding = weights(field.position());
         let mood = blend(self.current, sounding);
 
+        // Harmony follows the sounding position more slowly than timbre.
+        let harmony_amount = 1.0 - (-seconds / 12.0).exp();
+
+        for (weight, target) in self.harmony_weights.iter_mut().zip(sounding) {
+            *weight += (target - *weight) * harmony_amount;
+        }
+
         // A fully held Bloom breathes over 30 bars; other moods slow its phase.
         self.bloom_phase = (self.bloom_phase + bars * target_weights[3] / 30.0).rem_euclid(1.0);
         let swell = 0.5 - 0.5 * (std::f32::consts::TAU * self.bloom_phase).cos();
@@ -91,8 +111,10 @@ impl EmotionSound {
         let gain_targets = [
             mood.bass.gain - bloom.bass.gain * sounding[3] * 0.22 * (1.0 - swell),
             mood.percussion.gain - bloom.percussion.gain * sounding[3] * 0.40 * (1.0 - swell),
+            mood.pad.gain - bloom.pad.gain * sounding[3] * 0.30 * (1.0 - swell),
         ];
         let gain_amount = 1.0 - (-seconds / 1.2).exp();
+
         for (gain, target) in self.gains.iter_mut().zip(gain_targets) {
             *gain += (target - *gain) * gain_amount;
         }
@@ -121,6 +143,14 @@ impl EmotionSound {
                 corrosion: p.corrosion,
                 level: self.defaults.percussion.level,
             },
+            pad: PadParameters {
+                timbre: mood.pad.parameters,
+                ..self.defaults.pad
+            },
+            pad_gain: self.gains[2],
+            bass_activity: b.activity,
+            harmony: mood.harmony,
+            harmony_weights: self.harmony_weights,
             bass_gain: self.gains[0],
             percussion_gain: self.gains[1],
         }
@@ -155,7 +185,13 @@ fn interpolate(a: Mood, b: Mood, amount: f32) -> Mood {
             release: lerp(a.bass.release, b.bass.release),
             drive: lerp(a.bass.drive, b.bass.drive),
             gain: lerp(a.bass.gain, b.bass.gain),
+            activity: lerp(a.bass.activity, b.bass.activity),
         },
+        pad: PadMood {
+            parameters: a.pad.parameters.interpolate(b.pad.parameters, amount),
+            gain: lerp(a.pad.gain, b.pad.gain),
+        },
+        harmony: a.harmony.interpolate(b.harmony, amount),
         percussion: PercussionMood {
             density: lerp(a.percussion.density, b.percussion.density),
             fracture: lerp(a.percussion.fracture, b.percussion.fracture),
@@ -187,6 +223,7 @@ fn varied(mut mood: Mood, random: &mut SmallRng) -> Mood {
     b.glide = vary(b.glide, motion, None);
     b.release = vary(b.release, space, None);
     b.drive = vary(b.drive, energy, None);
+    b.activity = vary(b.activity, energy, None);
 
     let p = &mut mood.percussion;
     p.density = vary(p.density, energy, Some(0.04));
@@ -196,9 +233,23 @@ fn varied(mut mood: Mood, random: &mut SmallRng) -> Mood {
     p.decay = vary(p.decay, space, None);
     p.corrosion = vary(p.corrosion, motion, None);
 
+    let pad = &mut mood.pad.parameters;
+    pad.bloom = vary(pad.bloom, space, None);
+    pad.fade = vary(pad.fade, space, None);
+    pad.color = vary(pad.color, color, None);
+    pad.glass = vary(pad.glass, color, None);
+    pad.shadow = vary(pad.shadow, motion, None);
+    pad.shimmer = vary(pad.shimmer, color, None);
+    pad.drift = vary(pad.drift, motion, None);
+    pad.detune = vary(pad.detune, motion, None);
+    pad.clash = vary(pad.clash, motion, None);
+    pad.space = vary(pad.space, space, None);
+    pad.depth = vary(pad.depth, space, None);
+
     // Mix variation is relative, so a silent region stays silent.
     b.gain = (b.gain * random.random_range(0.9..1.1)).clamp(0.0, 1.0);
     p.gain = (p.gain * random.random_range(0.9..1.1)).clamp(0.0, 1.0);
+    mood.pad.gain = (mood.pad.gain * random.random_range(0.9..1.1)).clamp(0.0, 1.0);
 
     mood
 }

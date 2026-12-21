@@ -7,7 +7,7 @@ pub(super) fn setup(mut commands: Commands) {
 }
 
 pub(super) fn height(window: &Window) -> f32 {
-    // Keep space available for the field and audition controls on short windows.
+    // Keep space available for the emotion field on short windows.
     160.0_f32.min(window.height() * 0.22)
 }
 

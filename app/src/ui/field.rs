@@ -20,8 +20,6 @@ use super::label;
 mod lifeform;
 
 const TOP: f32 = 90.0;
-// Reserve the three temporary audition rows above the scope.
-const AUDITION_HEIGHT: f32 = 140.0;
 
 #[derive(Component)]
 struct FieldSurface;
@@ -43,7 +41,7 @@ struct Geometry {
 impl Geometry {
     fn new(window: &Window) -> Self {
         let size = Vec2::new(window.width(), window.height());
-        let bottom = scope::height(window) + AUDITION_HEIGHT;
+        let bottom = scope::height(window);
         let available = (size.y - TOP - bottom).max(0.0);
 
         Self {
@@ -82,13 +80,13 @@ pub(super) fn plugin(app: &mut App) {
 }
 
 pub(super) fn spawn(parent: &mut ChildSpawnerCommands, font: &Handle<Font>) {
-    // A transparent picking surface sits behind the audition widgets.
+    // A transparent picking surface receives lifeform and target grabs.
     parent
         .spawn((
             Node {
                 position_type: PositionType::Absolute,
                 top: px(TOP),
-                bottom: px(AUDITION_HEIGHT + 160.0),
+                bottom: px(160.0),
                 width: percent(100),
                 ..default()
             },

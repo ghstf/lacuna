@@ -5,10 +5,14 @@ use triple_buffer::{Input, Output, triple_buffer};
 use crate::{
     config::Config,
     effects::compressor::Compressor,
-    music::clock::Clock,
+    music::{
+        bass::BassFollower,
+        clock::Clock,
+        harmony::{Harmony, Key},
+    },
     notes::NoteMessage,
     performance::sound::SoundTargets,
-    voices::{bass::Bass, percussion::Percussion},
+    voices::{bass::Bass, pad::Pad, percussion::Percussion},
 };
 
 /// Main-thread producer of complete performance snapshots.
@@ -30,6 +34,8 @@ pub struct Controls {
     muted: AtomicBool,
     audition_notes: [AtomicU64; 2],
     percussion_enabled: AtomicBool,
+    pad_enabled: AtomicBool,
+    bass_follow_enabled: AtomicBool,
     pattern_revision: AtomicU32,
     bars: AtomicU64,
     trace: [AtomicU64; TRACE_FRAMES],
@@ -43,6 +49,8 @@ impl Default for Controls {
             muted: AtomicBool::new(false),
             audition_notes: std::array::from_fn(|_| AtomicU64::new(0)),
             percussion_enabled: AtomicBool::new(false),
+            pad_enabled: AtomicBool::new(false),
+            bass_follow_enabled: AtomicBool::new(false),
             pattern_revision: AtomicU32::new(0),
             bars: AtomicU64::new(0),
             trace: std::array::from_fn(|_| AtomicU64::new(0)),
@@ -62,6 +70,22 @@ impl Controls {
 
     pub fn set_percussion_enabled(&self, enabled: bool) {
         self.percussion_enabled.store(enabled, Ordering::Relaxed);
+    }
+
+    pub fn pad_enabled(&self) -> bool {
+        self.pad_enabled.load(Ordering::Relaxed)
+    }
+
+    pub fn set_pad_enabled(&self, enabled: bool) {
+        self.pad_enabled.store(enabled, Ordering::Relaxed);
+    }
+
+    pub fn bass_follow_enabled(&self) -> bool {
+        self.bass_follow_enabled.load(Ordering::Relaxed)
+    }
+
+    pub fn set_bass_follow_enabled(&self, enabled: bool) {
+        self.bass_follow_enabled.store(enabled, Ordering::Relaxed);
     }
 
     pub fn new_percussion_pattern(&self) {
@@ -129,12 +153,16 @@ impl Controls {
 /// Owns the prepared voice, its effects and master DSP on the audio thread.
 pub struct Engine {
     bass: Bass,
+    pad: Pad,
+    harmony: Harmony,
+    bass_follower: BassFollower,
+    pad_playing: bool,
     percussion: Percussion,
     clock: Clock,
     compressor: Compressor,
     pattern_revision: u32,
     targets: Output<SoundTargets>,
-    gains: [f32; 2],
+    gains: [f32; 3],
     gain_smoothing: f32,
     audition_notes: [u64; 2],
     sample_rate: f32,
@@ -148,10 +176,22 @@ impl Engine {
         let initial = SoundTargets::new(&config);
         let (input, output) = triple_buffer(&initial);
 
+        // Separate seeded streams keep key, progression, and synthesis noise independent.
+        let seed64 = u64::from(seed);
+        let key = Key::select(&config.music.scales, seed64 ^ 0x6b65_7900);
         let engine = Self {
             bass: Bass::new(sample_rate, config.bass.parameters, config.bass.distortion),
             targets: output,
-            gains: [1.0; 2],
+            gains: [1.0; 3],
+            pad: Pad::new(sample_rate, config.pad, seed64 ^ 0x7061_6400),
+            harmony: Harmony::new(
+                key,
+                config.music.register,
+                seed64 ^ 0x6861_726d,
+                config.music.harmony,
+            ),
+            bass_follower: BassFollower::new(sample_rate),
+            pad_playing: false,
             // Smooth final voice gains at the sample rate (about 2.3 ms at 48 kHz).
             gain_smoothing: (0.009 * 48_000.0 / sample_rate as f32).min(1.0),
             percussion: Percussion::new(sample_rate, config.percussion, seed),
@@ -178,25 +218,65 @@ impl Engine {
             self.bass.set_timbre(targets.bass);
             self.bass.set_motion(targets.bass_motion);
             self.percussion.set_parameters(targets.percussion);
+            self.pad.set_parameters(targets.pad);
 
             let revision = controls.pattern_revision.load(Ordering::Relaxed);
+
             if revision != self.pattern_revision {
                 self.percussion.regenerate();
                 self.pattern_revision = revision;
             }
 
-            let enabled = controls.percussion_enabled();
+            let percussion_enabled = controls.percussion_enabled();
+            let pad_enabled = controls.pad_enabled();
+            let bass_enabled = controls.bass_follow_enabled();
 
             for frame in block {
                 let clock = self.clock.tick();
+                let chord_changed = self
+                    .harmony
+                    .tick(clock, targets.harmony, targets.harmony_weights)
+                    .is_some();
+                let chord = self.harmony.current();
+
+                // Music is shared directly inside the callback; voices receive typed notes at sample boundaries.
+                if self.pad_playing != pad_enabled || (pad_enabled && chord_changed) {
+                    self.pad.note(NoteMessage::AllOff);
+
+                    if pad_enabled && let Some(chord) = chord {
+                        for (index, &note) in chord.notes().iter().enumerate() {
+                            self.pad.note(NoteMessage::On {
+                                id: index as u16,
+                                note,
+                                velocity: 0.78,
+                            });
+                        }
+                    }
+
+                    self.pad_playing = pad_enabled;
+                }
+
+                let bass_note = self.bass_follower.tick(
+                    if bass_enabled { chord } else { None },
+                    targets.bass_activity,
+                );
+
+                if let Some(note) = bass_note {
+                    self.bass.note(note);
+                }
+
                 self.gains[0] += (targets.bass_gain - self.gains[0]) * self.gain_smoothing;
                 self.gains[1] += (targets.percussion_gain - self.gains[1]) * self.gain_smoothing;
+                self.gains[2] += (targets.pad_gain - self.gains[2]) * self.gain_smoothing;
 
-                let sample = self.bass.next_sample() * self.gains[0];
-                let (drums, key) = self.percussion.sample(clock, enabled);
+                let bass = self.bass.next_sample() * self.gains[0];
+                let (drums, key) = self.percussion.sample(clock, percussion_enabled);
                 let drums = drums.map(|sample| sample * self.gains[1]);
                 let key = key * self.gains[1];
-                let mixed = self.compressor.sample([sample; 2], drums, key);
+
+                let pad = self.pad.next_sample();
+                let instruments = pad.map(|channel| channel * self.gains[2] + bass);
+                let mixed = self.compressor.sample(instruments, drums, key);
 
                 *frame = self.master(controls, mixed);
             }
