@@ -121,6 +121,48 @@ space = 0.65
 depth = 0.65
 erosion = 0.12
 
+# Plucked strings: independent polyphony and effects.
+[strings.parameters]
+level = 0.8
+strum = 0.0       # Gap between simultaneous plucks
+
+[strings.parameters.timbre]
+material = 0.6     # Waveguide damping and brightness
+tension = 0.15     # Onset bend and pitch drift
+decay = 0.6        # String decay time
+attack = 0.5       # Excitation brightness and strength
+body = 0.35        # Resonant body level
+detune = 0.15      # Stable note-identity pitch offset
+
+# Short nonlinear feedback and oversampled amplifier.
+[strings.distortion]
+enabled = true
+
+[strings.distortion.timbre]
+feedback = 0.25
+drive = 0.72
+tone = 0.42
+
+# Dense saturation and diffusion, followed by a long stereo reverb.
+[strings.drive_reverb]
+mix = 0.32
+drive = 0.16
+decay = 0.6
+
+[strings.reverb]
+mix = 0.38
+decay = 0.74
+width = 0.85
+
+# Remembered four-bar riff, synchronized to the musical clock.
+[strings.riff]
+density = 0.62
+fracture = 0.55
+ghosts = 0.55
+evolve = 0.25
+gate = 0.42
+motion = 0.4
+
 # Instrument-bus compression and kick ducking. Drums are added afterward.
 [master]
 squash = 0.75
@@ -440,3 +482,159 @@ tension = 0.1
 evolve = 0.2
 breath = 0.75
 gravity = 0.45
+
+[emotions.grief.strings]
+gain = 0.6
+reverb_mix = 0.55
+reverb_decay = 0.85
+
+[emotions.grief.strings.timbre]
+material = 0.35
+tension = 0.15
+decay = 0.8
+attack = 0.25
+body = 0.45
+detune = 0.15
+
+[emotions.grief.strings.distortion]
+feedback = 0.15
+drive = 0.35
+tone = 0.3
+
+[emotions.grief.strings.riff]
+density = 0.3
+fracture = 0.1
+ghosts = 0.65
+evolve = 0.1
+gate = 0.65
+motion = 0.25
+
+[emotions.dread.strings]
+gain = 0.38
+reverb_mix = 0.55
+reverb_decay = 0.8
+
+[emotions.dread.strings.timbre]
+material = 0.45
+tension = 0.15
+decay = 0.6
+attack = 0.35
+body = 0.3
+detune = 0.15
+
+[emotions.dread.strings.distortion]
+feedback = 0.45
+drive = 0.55
+tone = 0.35
+
+[emotions.dread.strings.riff]
+density = 0.35
+fracture = 0.25
+ghosts = 0.85
+evolve = 0.25
+gate = 0.35
+motion = 0.25
+
+[emotions.panic.strings]
+gain = 0.42
+reverb_mix = 0.2
+reverb_decay = 0.4
+
+[emotions.panic.strings.timbre]
+material = 0.75
+tension = 0.15
+decay = 0.15
+attack = 0.75
+body = 0.25
+detune = 0.15
+
+[emotions.panic.strings.distortion]
+feedback = 0.55
+drive = 0.8
+tone = 0.65
+
+[emotions.panic.strings.riff]
+density = 0.48
+fracture = 0.42
+ghosts = 0.35
+evolve = 0.85
+gate = 0.06
+motion = 0.9
+
+[emotions.bloom.strings]
+gain = 0.82
+reverb_mix = 0.58
+reverb_decay = 0.88
+
+[emotions.bloom.strings.timbre]
+material = 0.42
+tension = 0.15
+decay = 0.85
+attack = 0.24
+body = 0.66
+detune = 0.15
+
+[emotions.bloom.strings.distortion]
+feedback = 0.1
+drive = 0.18
+tone = 0.64
+
+[emotions.bloom.strings.riff]
+density = 0.5
+fracture = 0.05
+ghosts = 0.22
+evolve = 0.3
+gate = 0.78
+motion = 0.72
+
+[emotions.void.strings]
+gain = 0.12
+reverb_mix = 0.8
+reverb_decay = 0.96
+
+[emotions.void.strings.timbre]
+material = 0.2
+tension = 0.15
+decay = 0.95
+attack = 0.1
+body = 0.12
+detune = 0.15
+
+[emotions.void.strings.distortion]
+feedback = 0.02
+drive = 0.08
+tone = 0.2
+
+[emotions.void.strings.riff]
+density = 0
+fracture = 0
+ghosts = 0
+evolve = 0.02
+gate = 0.45
+motion = 0.05
+
+[emotions.dream.strings]
+gain = 0.45
+reverb_mix = 0.7
+reverb_decay = 0.9
+
+[emotions.dream.strings.timbre]
+material = 0.45
+tension = 0.15
+decay = 0.85
+attack = 0.15
+body = 0.4
+detune = 0.15
+
+[emotions.dream.strings.distortion]
+feedback = 0.1
+drive = 0.15
+tone = 0.45
+
+[emotions.dream.strings.riff]
+density = 0.25
+fracture = 0.05
+ghosts = 0.55
+evolve = 0.2
+gate = 0.8
+motion = 0.65

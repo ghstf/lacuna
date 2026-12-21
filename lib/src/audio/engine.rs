@@ -5,7 +5,7 @@ use crate::{
     music::ensemble::{Ensemble, PadChange},
     notes::NoteMessage,
     performance::sound::SoundTargets,
-    voices::{bass::Bass, pad::Pad, percussion::Percussion},
+    voices::{bass::Bass, pad::Pad, percussion::Percussion, strings::Strings},
 };
 
 use super::{Controls, PerformanceControls, master::Master, mixer::Mixer};
@@ -17,6 +17,7 @@ pub struct Engine {
     bass: Bass,
     pad: Pad,
     percussion: Percussion,
+    strings: Strings,
     ensemble: Ensemble,
     mixer: Mixer,
     master: Master,
@@ -34,6 +35,7 @@ impl Engine {
             bass: Bass::new(sample_rate, config.bass.parameters, config.bass.distortion),
             pad: Pad::new(sample_rate, config.pad, seed64 ^ 0x7061_6400),
             percussion: Percussion::new(sample_rate, config.percussion, seed),
+            strings: Strings::new(sample_rate, config.strings.targets(), seed64 ^ 0x7374_7267),
             ensemble: Ensemble::new(sample_rate, &config.music, seed64),
             mixer: Mixer::new(sample_rate, config.master),
             master: Master::new(sample_rate),
@@ -52,6 +54,7 @@ impl Engine {
             self.bass.set_motion(targets.bass_motion);
             self.percussion.set_parameters(targets.percussion);
             self.pad.set_parameters(targets.pad);
+            self.strings.set_targets(targets.strings);
 
             let revision = controls.pattern_revision();
 
@@ -63,9 +66,12 @@ impl Engine {
             let percussion_enabled = controls.percussion_enabled();
             let pad_enabled = controls.pad_enabled();
             let bass_enabled = controls.bass_follow_enabled();
+            let strings_enabled = controls.strings_enabled();
 
             for frame in block {
-                let music = self.ensemble.tick(&targets, pad_enabled, bass_enabled);
+                let music =
+                    self.ensemble
+                        .tick(&targets, pad_enabled, bass_enabled, strings_enabled);
 
                 if let Some(change) = music.pad {
                     // Release before triggering the next chord so old pitches can fade independently.
@@ -86,10 +92,17 @@ impl Engine {
                     self.bass.note(note);
                 }
 
+                for note in music.strings.into_iter().flatten() {
+                    self.strings.note(note);
+                }
+
                 let bass = self.bass.next_sample();
                 let (drums, key) = self.percussion.sample(music.clock, percussion_enabled);
                 let pad = self.pad.next_sample();
-                let mixed = self.mixer.sample(bass, pad, drums, key, targets.gains);
+                let strings = self.strings.next_sample();
+                let mixed = self
+                    .mixer
+                    .sample(bass, pad, strings, drums, key, targets.gains);
 
                 *frame = self.master.sample(controls, mixed);
             }

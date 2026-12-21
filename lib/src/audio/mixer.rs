@@ -24,6 +24,7 @@ impl Mixer {
         &mut self,
         bass: f32,
         pad: [f32; 2],
+        strings: [f32; 2],
         drums: [f32; 2],
         key: f32,
         targets: VoiceGains,
@@ -31,7 +32,9 @@ impl Mixer {
         self.gains.approach(targets, self.smoothing);
 
         let bass = bass * self.gains.bass;
-        let instruments = pad.map(|channel| channel * self.gains.pad + bass);
+        let instruments = std::array::from_fn(|channel| {
+            pad[channel] * self.gains.pad + bass + strings[channel] * self.gains.strings
+        });
         let drums = drums.map(|sample| sample * self.gains.percussion);
         let key = key * self.gains.percussion;
 

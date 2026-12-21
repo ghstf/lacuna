@@ -11,6 +11,11 @@ impl Delay {
         }
     }
 
+    pub(crate) fn clear(&mut self) {
+        self.samples.fill(0.0);
+        self.cursor = 0;
+    }
+
     pub(crate) fn next(&self) -> f32 {
         self.samples[self.cursor]
     }

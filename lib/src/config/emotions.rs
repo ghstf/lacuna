@@ -2,7 +2,13 @@ use serde::Deserialize;
 
 use super::validation::normalized;
 
-use crate::{music::harmony::HarmonyParameters, voices::pad::PadTimbre};
+use crate::{
+    music::{harmony::HarmonyParameters, riff::RiffParameters},
+    voices::{
+        pad::PadTimbre,
+        strings::{DistortionTimbre, StringTimbre},
+    },
+};
 
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -40,10 +46,22 @@ pub struct PadMood {
 
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct StringMood {
+    pub timbre: StringTimbre,
+    pub distortion: DistortionTimbre,
+    pub reverb_mix: f32,
+    pub reverb_decay: f32,
+    pub riff: RiffParameters,
+    pub gain: f32,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Mood {
     pub bass: BassMood,
     pub percussion: PercussionMood,
     pub pad: PadMood,
+    pub strings: StringMood,
     pub harmony: HarmonyParameters,
 }
 
@@ -115,6 +133,20 @@ impl EmotionConfig {
                 ("harmony", &mood.harmony.continuous()[..]),
                 ("pad.parameters", &mood.pad.parameters.continuous()[..]),
                 ("pad", &[("gain", mood.pad.gain)][..]),
+                (
+                    "strings",
+                    &[
+                        ("gain", mood.strings.gain),
+                        ("reverb_mix", mood.strings.reverb_mix),
+                        ("reverb_decay", mood.strings.reverb_decay),
+                    ][..],
+                ),
+                ("strings.timbre", &mood.strings.timbre.continuous()[..]),
+                (
+                    "strings.distortion",
+                    &mood.strings.distortion.continuous()[..],
+                ),
+                ("strings.riff", &mood.strings.riff.continuous()[..]),
             ] {
                 normalized(&format!("emotions.{name}.{voice}"), values)?;
             }

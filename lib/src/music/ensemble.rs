@@ -4,6 +4,7 @@ use super::{
     bass::BassFollower,
     clock::{Clock, ClockFrame},
     harmony::{Chord, Harmony, Key},
+    riff::Riff,
 };
 
 pub(crate) enum PadChange {
@@ -15,6 +16,7 @@ pub(crate) struct MusicalFrame {
     pub(crate) clock: ClockFrame,
     pub(crate) pad: Option<PadChange>,
     pub(crate) bass: Option<NoteMessage>,
+    pub(crate) strings: [Option<NoteMessage>; 2],
 }
 
 /// Owns sample-timed harmony and articulation; voices receive their events from the engine.
@@ -22,6 +24,7 @@ pub(crate) struct Ensemble {
     clock: Clock,
     harmony: Harmony,
     bass: BassFollower,
+    riff: Riff,
     pad_playing: bool,
 }
 
@@ -34,6 +37,7 @@ impl Ensemble {
             clock: Clock::new(sample_rate, config.tempo),
             harmony: Harmony::new(key, config.register, seed ^ 0x6861_726d, config.harmony),
             bass: BassFollower::new(sample_rate),
+            riff: Riff::new(seed ^ 0x7269_6666),
             pad_playing: false,
         }
     }
@@ -47,6 +51,7 @@ impl Ensemble {
         targets: &SoundTargets,
         pad_enabled: bool,
         bass_enabled: bool,
+        strings_enabled: bool,
     ) -> MusicalFrame {
         let clock = self.clock.tick();
         let changed = self
@@ -78,6 +83,15 @@ impl Ensemble {
             self.bass.stop()
         };
 
-        MusicalFrame { clock, pad, bass }
+        let strings = self
+            .riff
+            .tick(clock, changed, targets.riff, strings_enabled);
+
+        MusicalFrame {
+            clock,
+            pad,
+            bass,
+            strings,
+        }
     }
 }

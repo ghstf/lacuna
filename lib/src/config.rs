@@ -1,12 +1,21 @@
 use serde::Deserialize;
 
 use crate::{
-    effects::compressor::CompressorParameters,
-    music::harmony::{HarmonyParameters, Scale},
+    effects::{
+        compressor::CompressorParameters, drive_reverb::DriveReverbParameters,
+        reverb::ReverbParameters,
+    },
+    music::{
+        harmony::{HarmonyParameters, Scale},
+        riff::RiffParameters,
+    },
     voices::{
         bass::{BassParameters, distortion::DistortionParameters},
         pad::PadParameters,
         percussion::PercussionParameters,
+        strings::{
+            DistortionParameters as StringDistortionParameters, StringParameters, StringTargets,
+        },
     },
 };
 
@@ -16,7 +25,7 @@ mod validation;
 
 use validation::normalized;
 
-pub use emotions::{BassMood, EmotionConfig, Mood, PadMood, PercussionMood};
+pub use emotions::{BassMood, EmotionConfig, Mood, PadMood, PercussionMood, StringMood};
 
 pub use families::BassFamilies;
 pub(crate) use families::{BassFamilyShape, FamilyRange};
@@ -30,6 +39,7 @@ pub struct Config {
     pub bass: BassConfig,
     pub percussion: PercussionParameters,
     pub pad: PadParameters,
+    pub strings: StringConfig,
     pub master: CompressorParameters,
 }
 
@@ -49,6 +59,27 @@ pub struct BassConfig {
     pub distortion: DistortionParameters,
     pub transition_bars: f32,
     pub families: BassFamilies,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StringConfig {
+    pub parameters: StringParameters,
+    pub distortion: StringDistortionParameters,
+    pub drive_reverb: DriveReverbParameters,
+    pub reverb: ReverbParameters,
+    pub riff: RiffParameters,
+}
+
+impl StringConfig {
+    pub fn targets(&self) -> StringTargets {
+        StringTargets {
+            parameters: self.parameters,
+            distortion: self.distortion,
+            drive_reverb: self.drive_reverb,
+            reverb: self.reverb,
+        }
+    }
 }
 
 impl Config {
@@ -100,6 +131,26 @@ impl Config {
                 ("level", definition.pad.level),
             ],
         )?;
+
+        let strings = &definition.strings;
+        normalized(
+            "strings.parameters.timbre",
+            &strings.parameters.timbre.continuous(),
+        )?;
+        normalized(
+            "strings.parameters",
+            &[
+                ("level", strings.parameters.level),
+                ("strum", strings.parameters.strum),
+            ],
+        )?;
+        normalized(
+            "strings.distortion.timbre",
+            &strings.distortion.timbre.continuous(),
+        )?;
+        normalized("strings.drive_reverb", &strings.drive_reverb.continuous())?;
+        normalized("strings.reverb", &strings.reverb.continuous())?;
+        normalized("strings.riff", &strings.riff.continuous())?;
 
         definition.bass.families.validate()?;
         definition.emotions.validate()?;
