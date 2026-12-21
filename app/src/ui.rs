@@ -7,6 +7,7 @@ use bevy::{
 mod audition;
 mod families;
 mod master;
+mod percussion;
 
 const INK: Color = Color::srgb(0.72, 0.67, 0.78);
 const MINT: Color = Color::srgb(0.76, 0.86, 0.83);
@@ -18,6 +19,7 @@ pub(super) fn plugin(app: &mut App) {
         master::plugin,
         audition::plugin,
         families::plugin,
+        percussion::plugin,
     ))
     .add_systems(Startup, setup);
 }

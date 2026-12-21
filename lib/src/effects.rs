@@ -1,3 +1,5 @@
+pub mod compressor;
+
 pub trait Effect: Send {
     fn process(&mut self, frame: [f32; 2]) -> [f32; 2];
 }

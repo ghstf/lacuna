@@ -1,9 +1,13 @@
 # Configuration format
 version = 1
 
-# Bass family transitions, in seconds.
+# Shared musical clock (beats per minute, four beats per bar).
+[music]
+tempo = 110.0
+
+# Bass family transitions, in bars.
 [bass]
-transition_seconds = 60.0
+transition_bars = 28.0
 
 # Bass synthesis: normalized continuous controls (0–1).
 [bass.parameters]
@@ -70,3 +74,20 @@ resonance = { center = 0.32, radius = 0.04 }
 glide     = { center = 0.04, radius = 0.04 }
 release   = { center = 0.18, radius = 0.05 }
 drive     = { center = 0.60, radius = 0.05 }
+
+
+# Percussion: remembered four-bar groove and hit character (0–1).
+[percussion]
+density = 0.28    # Additional hits beyond the core accents
+fracture = 0.12   # Late-phrase bursts and timing variation
+evolve = 0.12     # Chance of changing cells at phrase boundaries
+tone = 0.15       # Hit pitch and metallic color
+decay = 0.35      # Hit tail length
+corrosion = 0.40  # Saturation and impact
+level = 0.62      # Voice output level
+
+# Instrument-bus compression and kick ducking. Drums are added afterward.
+[master]
+squash = 0.75
+tone = 0.5        # Neutral at 0.5
+duck = 1.0        # Kick-driven instrument attenuation

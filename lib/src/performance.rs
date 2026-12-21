@@ -49,8 +49,8 @@ impl BassPerformance {
             from: initial,
             current: initial,
             target: initial,
-            elapsed: config.transition_seconds,
-            duration: config.transition_seconds,
+            elapsed: config.transition_bars,
+            duration: config.transition_bars,
         }
     }
 
@@ -84,12 +84,12 @@ impl BassPerformance {
         self.select(self.family);
     }
 
-    pub fn advance(&mut self, seconds: f32) {
-        if !self.is_transitioning() || !seconds.is_finite() || seconds <= 0.0 {
+    pub fn advance(&mut self, bars: f32) {
+        if !self.is_transitioning() || !bars.is_finite() || bars <= 0.0 {
             return;
         }
 
-        self.elapsed = (self.elapsed + seconds).min(self.duration);
+        self.elapsed = (self.elapsed + bars).min(self.duration);
 
         if self.elapsed == self.duration {
             self.current = self.target;

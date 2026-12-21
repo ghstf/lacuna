@@ -27,12 +27,16 @@ pub fn start(config: &str) -> Result<(), JsValue> {
         .map_err(|error| JsValue::from_str(&format!("config.toml: {error}")))?;
 
     // Seed the independent family-exploration stream once per browser session.
-    let seed = (js_sys::Math::random() * 4_294_967_296.0) as u32;
+    let seed = (js_sys::Math::random() * (f64::from(u32::MAX) + 1.0)) as u32;
     let performance = BassPerformance::new(&config.bass, seed);
 
-    let controls = Arc::new(Controls::default());
-    let (stream, timbre) = Playback::start(controls.clone(), config)
-        .map_err(|error| JsValue::from_str(&error.to_string()))?;
+    let controls = Arc::new(Controls::new(config.percussion));
+    let (stream, timbre) = Playback::start(
+        controls.clone(),
+        config,
+        (js_sys::Math::random() * (f64::from(u32::MAX) + 1.0)) as u32,
+    )
+    .map_err(|error| JsValue::from_str(&error.to_string()))?;
 
     STARTED.with(|started| started.set(true));
 

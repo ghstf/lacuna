@@ -4,8 +4,13 @@ use triple_buffer::{Input, Output, triple_buffer};
 
 use crate::{
     config::Config,
+    effects::compressor::Compressor,
+    music::clock::Clock,
     notes::NoteMessage,
-    voices::bass::{Bass, timbre::BassTimbre},
+    voices::{
+        bass::{Bass, timbre::BassTimbre},
+        percussion::{Percussion, PercussionParameters},
+    },
 };
 
 /// Main-thread producer of complete bass timbre snapshots.
@@ -26,23 +31,75 @@ pub struct Controls {
     volume: AtomicU32,
     muted: AtomicBool,
     audition_notes: [AtomicU64; 2],
+    percussion_enabled: AtomicBool,
+    percussion_density: AtomicU32,
+    percussion_corrosion: AtomicU32,
+    pattern_revision: AtomicU32,
+    bars: AtomicU64,
     trace: [AtomicU64; TRACE_FRAMES],
     cursor: AtomicUsize,
 }
 
 impl Default for Controls {
     fn default() -> Self {
-        Self {
-            volume: AtomicU32::new(0.5_f32.to_bits()),
-            muted: AtomicBool::new(false),
-            audition_notes: std::array::from_fn(|_| AtomicU64::new(0)),
-            trace: std::array::from_fn(|_| AtomicU64::new(0)),
-            cursor: AtomicUsize::new(0),
-        }
+        Self::new(PercussionParameters::default())
     }
 }
 
 impl Controls {
+    pub fn new(percussion: PercussionParameters) -> Self {
+        Self {
+            volume: AtomicU32::new(0.5_f32.to_bits()),
+            muted: AtomicBool::new(false),
+            audition_notes: std::array::from_fn(|_| AtomicU64::new(0)),
+            percussion_enabled: AtomicBool::new(false),
+            percussion_density: AtomicU32::new(percussion.density.to_bits()),
+            percussion_corrosion: AtomicU32::new(percussion.corrosion.to_bits()),
+            pattern_revision: AtomicU32::new(0),
+            bars: AtomicU64::new(0),
+            trace: std::array::from_fn(|_| AtomicU64::new(0)),
+            cursor: AtomicUsize::new(0),
+        }
+    }
+
+    pub fn bars(&self) -> f64 {
+        f64::from_bits(self.bars.load(Ordering::Relaxed))
+    }
+
+    pub fn percussion_enabled(&self) -> bool {
+        self.percussion_enabled.load(Ordering::Relaxed)
+    }
+
+    pub fn set_percussion_enabled(&self, enabled: bool) {
+        self.percussion_enabled.store(enabled, Ordering::Relaxed);
+    }
+
+    pub fn percussion_density(&self) -> f32 {
+        f32::from_bits(self.percussion_density.load(Ordering::Relaxed))
+    }
+
+    pub fn set_percussion_density(&self, density: f32) {
+        if density.is_finite() {
+            self.percussion_density
+                .store(density.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
+        }
+    }
+
+    pub fn percussion_corrosion(&self) -> f32 {
+        f32::from_bits(self.percussion_corrosion.load(Ordering::Relaxed))
+    }
+
+    pub fn set_percussion_corrosion(&self, corrosion: f32) {
+        if corrosion.is_finite() {
+            self.percussion_corrosion
+                .store(corrosion.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
+        }
+    }
+
+    pub fn new_percussion_pattern(&self) {
+        self.pattern_revision.fetch_add(1, Ordering::Relaxed);
+    }
+
     pub fn muted(&self) -> bool {
         self.muted.load(Ordering::Relaxed)
     }
@@ -104,6 +161,10 @@ impl Controls {
 /// Owns the prepared voice, its effects and master DSP on the audio thread.
 pub struct Engine {
     bass: Bass,
+    percussion: Percussion,
+    clock: Clock,
+    compressor: Compressor,
+    pattern_revision: u32,
     bass_timbre: Output<BassTimbre>,
     audition_notes: [u64; 2],
     sample_rate: f32,
@@ -113,13 +174,17 @@ pub struct Engine {
 }
 
 impl Engine {
-    pub fn new(sample_rate: u32, config: Config) -> (Self, TimbreControls) {
+    pub fn new(sample_rate: u32, config: Config, seed: u32) -> (Self, TimbreControls) {
         let initial = BassTimbre::new(config.bass.parameters, config.bass.distortion);
         let (input, output) = triple_buffer(&initial);
 
         let engine = Self {
             bass: Bass::new(sample_rate, config.bass.parameters, config.bass.distortion),
             bass_timbre: output,
+            percussion: Percussion::new(sample_rate, config.percussion, seed),
+            clock: Clock::new(sample_rate, config.music.tempo),
+            compressor: Compressor::new(sample_rate, config.master),
+            pattern_revision: 0,
             audition_notes: [0; 2],
             sample_rate: sample_rate as f32,
             volume: 0.0,
@@ -138,11 +203,28 @@ impl Engine {
             // Consume the latest complete target without waiting for the UI thread.
             self.bass.set_timbre(*self.bass_timbre.read());
 
-            for frame in block {
-                let sample = self.bass.next_sample();
-
-                *frame = self.master(controls, [sample; 2]);
+            let revision = controls.pattern_revision.load(Ordering::Relaxed);
+            if revision != self.pattern_revision {
+                self.percussion.regenerate();
+                self.pattern_revision = revision;
             }
+
+            let enabled = controls.percussion_enabled();
+            let density = controls.percussion_density();
+            let corrosion = controls.percussion_corrosion();
+
+            for frame in block {
+                let clock = self.clock.tick();
+                let sample = self.bass.next_sample();
+                let (drums, key) = self.percussion.sample(clock, enabled, density, corrosion);
+                let mixed = self.compressor.sample([sample; 2], drums, key);
+
+                *frame = self.master(controls, mixed);
+            }
+
+            controls
+                .bars
+                .store(self.clock.bars().to_bits(), Ordering::Relaxed);
         }
     }
 

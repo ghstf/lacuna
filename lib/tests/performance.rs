@@ -10,16 +10,16 @@ fn performance(seed: u32) -> BassPerformance {
 }
 
 #[test]
-fn family_transition_uses_sixty_second_smoothstep() {
+fn family_transition_uses_twenty_eight_bar_smoothstep() {
     let mut performance = performance(42);
     let initial = performance.current();
 
     performance.select(BassFamily::Buzz);
     assert_eq!(performance.current(), initial);
 
-    performance.advance(30.0);
+    performance.advance(14.0);
     let halfway = performance.current();
-    performance.advance(30.0);
+    performance.advance(14.0);
     let destination = performance.current();
 
     assert_eq!(performance.family(), BassFamily::Buzz);
@@ -33,19 +33,19 @@ fn family_transition_uses_sixty_second_smoothstep() {
 fn repeated_morph_retargets_from_current_value_and_keeps_family() {
     let mut performance = performance(123);
     performance.select(BassFamily::Reed);
-    performance.advance(17.0);
+    performance.advance(8.0);
 
     let current = performance.current();
     performance.morph();
     assert_eq!(performance.current(), current);
     assert_eq!(performance.family(), BassFamily::Reed);
 
-    performance.advance(60.0);
+    performance.advance(28.0);
     let first = performance.current();
     assert!((0.62..=0.70).contains(&first.morph));
 
     performance.morph();
-    performance.advance(60.0);
+    performance.advance(28.0);
     let second = performance.current();
     assert!((0.62..=0.70).contains(&second.morph));
     assert_ne!(first, second);
@@ -61,10 +61,10 @@ fn config_rejects_invalid_family_ranges() {
             .contains("bass.families.round.morph.radius")
     );
 
-    let invalid = valid.replace("transition_seconds = 60.0", "transition_seconds = 0.0");
+    let invalid = valid.replace("transition_bars = 28.0", "transition_bars = 0.0");
     assert!(
         Config::parse(&invalid)
             .unwrap_err()
-            .contains("bass.transition_seconds")
+            .contains("bass.transition_bars")
     );
 }

@@ -19,6 +19,7 @@ impl Playback {
     pub fn start(
         controls: Arc<Controls>,
         definition: Config,
+        seed: u32,
     ) -> Result<(Self, TimbreControls), Box<dyn std::error::Error>> {
         let host = cpal::host_from_id(cpal::HostId::AudioWorklet)?;
         let device = host
@@ -31,7 +32,7 @@ impl Playback {
         };
 
         let sample_rate = config.sample_rate;
-        let (mut engine, timbre) = Engine::new(sample_rate, definition);
+        let (mut engine, timbre) = Engine::new(sample_rate, definition, seed);
         let mut scratch = [[0.0; 2]; BLOCK_SIZE];
 
         let stream = device.build_output_stream(

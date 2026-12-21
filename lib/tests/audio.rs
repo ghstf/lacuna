@@ -7,6 +7,7 @@ fn engine(rate: u32) -> Engine {
     Engine::new(
         rate,
         Config::parse(include_str!("../../web/config.toml")).unwrap(),
+        42,
     )
     .0
 }
@@ -102,7 +103,7 @@ fn published_timbre_changes_held_bass_without_retriggering() {
 
     let config = Config::parse(include_str!("../../web/config.toml")).unwrap();
     let mut performance = BassPerformance::new(&config.bass, 42);
-    let (mut changing, mut timbre) = Engine::new(48_000, config);
+    let (mut changing, mut timbre) = Engine::new(48_000, config, 42);
     let mut steady = engine(48_000);
     let controls = Controls::default();
     let steady_controls = Controls::default();
@@ -116,7 +117,7 @@ fn published_timbre_changes_held_bass_without_retriggering() {
     assert_eq!(changed_frames, steady_frames);
 
     performance.select(BassFamily::Buzz);
-    performance.advance(60.0);
+    performance.advance(28.0);
     timbre.set_bass_timbre(performance.current());
     changing.render(&controls, &mut changed_frames);
     steady.render(&steady_controls, &mut steady_frames);

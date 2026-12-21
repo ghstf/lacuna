@@ -15,7 +15,7 @@ use bevy::{
 
 use crate::audio::AudioControls;
 
-use super::{INK, MINT, PANEL, families, label};
+use super::{INK, MINT, PANEL, families, label, percussion};
 
 const NOTES: [(u8, &str, KeyCode, &str); 8] = [
     (24, "C1", KeyCode::KeyA, "A"),
@@ -72,6 +72,7 @@ pub(super) fn spawn(parent: &mut ChildSpawnerCommands, font: &Handle<Font>) {
             ))
             .with_children(|group| {
                 families::spawn(group, font);
+                percussion::spawn(group, font);
 
                 group
                     .spawn((
