@@ -6,6 +6,7 @@ use bevy::{
 
 mod audition;
 mod families;
+mod field;
 mod master;
 mod percussion;
 
@@ -19,6 +20,7 @@ pub(super) fn plugin(app: &mut App) {
         master::plugin,
         audition::plugin,
         families::plugin,
+        field::plugin,
         percussion::plugin,
     ))
     .add_systems(Startup, setup);
@@ -51,6 +53,7 @@ fn setup(
             TabGroup::default(),
         ))
         .with_children(|root| {
+            field::spawn(root, &font);
             master::spawn(root, &font);
             audition::spawn(root, &font);
         });

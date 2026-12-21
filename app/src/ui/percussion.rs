@@ -13,16 +13,10 @@ use super::{INK, MINT, PANEL, label};
 enum Action {
     Toggle,
     NewPattern,
-    Density(f32),
-    Corrosion(f32),
 }
 
 #[derive(Component)]
-enum ValueLabel {
-    Toggle,
-    Density,
-    Corrosion,
-}
+struct ToggleLabel;
 
 pub(super) fn plugin(app: &mut App) {
     app.add_systems(Update, refresh);
@@ -40,26 +34,8 @@ pub(super) fn spawn(parent: &mut ChildSpawnerCommands, font: &Handle<Font>) {
         ))
         .with_children(|panel| {
             panel.spawn(row()).with_children(|row| {
-                button(
-                    row,
-                    font,
-                    "DRUMS OFF",
-                    Action::Toggle,
-                    Some(ValueLabel::Toggle),
-                );
-                button(row, font, "NEW PATTERN", Action::NewPattern, None);
-            });
-
-            panel.spawn(row()).with_children(|row| {
-                button(row, font, "−", Action::Density(-0.1), None);
-                row.spawn((label(font, "DENSITY", 10.0, INK), ValueLabel::Density));
-                button(row, font, "+", Action::Density(0.1), None);
-            });
-
-            panel.spawn(row()).with_children(|row| {
-                button(row, font, "−", Action::Corrosion(-0.1), None);
-                row.spawn((label(font, "CORROSION", 10.0, INK), ValueLabel::Corrosion));
-                button(row, font, "+", Action::Corrosion(0.1), None);
+                button(row, font, "DRUMS OFF", Action::Toggle, true);
+                button(row, font, "NEW PATTERN", Action::NewPattern, false);
             });
         });
 }
@@ -82,7 +58,7 @@ fn button(
     font: &Handle<Font>,
     title: &str,
     action: Action,
-    value: Option<ValueLabel>,
+    toggle: bool,
 ) {
     parent
         .spawn((
@@ -105,8 +81,8 @@ fn button(
         .observe(activate)
         .with_children(|button| {
             let mut text = button.spawn(label(font, title, 10.0, INK));
-            if let Some(value) = value {
-                text.insert(value);
+            if toggle {
+                text.insert(ToggleLabel);
             }
         });
 }
@@ -118,38 +94,24 @@ fn activate(event: On<Activate>, actions: Query<&Action>, controls: Res<AudioCon
         match *action {
             Action::Toggle => controls.set_percussion_enabled(!controls.percussion_enabled()),
             Action::NewPattern => controls.new_percussion_pattern(),
-            Action::Density(delta) => {
-                controls.set_percussion_density(controls.percussion_density() + delta)
-            }
-            Action::Corrosion(delta) => {
-                controls.set_percussion_corrosion(controls.percussion_corrosion() + delta)
-            }
         }
     }
 }
 
 fn refresh(
     controls: Res<AudioControls>,
-    mut labels: Query<(&ValueLabel, &mut Text, &mut TextColor)>,
+    mut labels: Query<(&mut Text, &mut TextColor), With<ToggleLabel>>,
 ) {
-    let controls = &controls.0;
+    let enabled = controls.0.percussion_enabled();
+    let (title, ink) = if enabled {
+        ("DRUMS ON", MINT)
+    } else {
+        ("DRUMS OFF", INK)
+    };
 
-    for (value, mut text, mut color) in &mut labels {
-        let (title, ink) = match value {
-            ValueLabel::Toggle if controls.percussion_enabled() => ("DRUMS ON".to_string(), MINT),
-            ValueLabel::Toggle => ("DRUMS OFF".to_string(), INK),
-            ValueLabel::Density => (
-                format!("DENSITY {:.0}%", controls.percussion_density() * 100.0),
-                INK,
-            ),
-            ValueLabel::Corrosion => (
-                format!("CORROSION {:.0}%", controls.percussion_corrosion() * 100.0),
-                INK,
-            ),
-        };
-
+    for (mut text, mut color) in &mut labels {
         if text.0 != title {
-            text.0 = title;
+            text.0 = title.into();
             color.0 = ink;
         }
     }

@@ -54,7 +54,7 @@ impl Voices {
         voices
     }
 
-    fn configure(&mut self, decay: f32) {
+    pub(super) fn configure(&mut self, decay: f32) {
         // Four lane-specific decay ranges in seconds, with finer control of short tails.
         for (target, (short, long)) in self.target_decay.iter_mut().zip([
             (0.06, 0.7),

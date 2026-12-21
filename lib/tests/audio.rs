@@ -103,6 +103,7 @@ fn published_timbre_changes_held_bass_without_retriggering() {
 
     let config = Config::parse(include_str!("../../web/config.toml")).unwrap();
     let mut performance = BassPerformance::new(&config.bass, 42);
+    let mut targets = lacuna_lib::performance::sound::SoundTargets::new(&config);
     let (mut changing, mut timbre) = Engine::new(48_000, config, 42);
     let mut steady = engine(48_000);
     let controls = Controls::default();
@@ -118,7 +119,8 @@ fn published_timbre_changes_held_bass_without_retriggering() {
 
     performance.select(BassFamily::Buzz);
     performance.advance(28.0);
-    timbre.set_bass_timbre(performance.current());
+    targets.bass = performance.current();
+    timbre.publish(targets);
     changing.render(&controls, &mut changed_frames);
     steady.render(&steady_controls, &mut steady_frames);
 

@@ -4,12 +4,16 @@ use bevy::{
     asset::{AssetMetaCheck, AssetPlugin},
     prelude::*,
 };
-use lacuna_lib::{audio::Controls, config::Config, performance::BassPerformance};
+use lacuna_lib::{
+    audio::Controls,
+    config::Config,
+    performance::{BassPerformance, field::EmotionField},
+};
 use wasm_bindgen::prelude::*;
 
 use crate::{
     audio::{AudioControls, Playback},
-    performance::{self, PerformanceState, TimbreOutput},
+    performance::{self, FieldState, PerformanceState, SoundOutput, SoundState},
     scope, ui,
 };
 
@@ -26,17 +30,18 @@ pub fn start(config: &str) -> Result<(), JsValue> {
     let config = Config::parse(config)
         .map_err(|error| JsValue::from_str(&format!("config.toml: {error}")))?;
 
-    // Seed the independent family-exploration stream once per browser session.
-    let seed = (js_sys::Math::random() * (f64::from(u32::MAX) + 1.0)) as u32;
-    let performance = BassPerformance::new(&config.bass, seed);
+    // Independent streams keep wandering, family exploration and rhythm unrelated.
+    let seed = || (js_sys::Math::random() * (f64::from(u32::MAX) + 1.0)) as u32;
+    let mut performance = BassPerformance::new(&config.bass, seed());
+    let field = EmotionField::new(config.emotions, seed());
+    let mut sound = SoundState::new(&config, seed());
+    let initial = sound.initial(&field);
+    performance.set_baseline(initial.bass);
 
-    let controls = Arc::new(Controls::new(config.percussion));
-    let (stream, timbre) = Playback::start(
-        controls.clone(),
-        config,
-        (js_sys::Math::random() * (f64::from(u32::MAX) + 1.0)) as u32,
-    )
-    .map_err(|error| JsValue::from_str(&error.to_string()))?;
+    let controls = Arc::new(Controls::default());
+    controls.set_percussion_enabled(true);
+    let (stream, output) = Playback::start(controls.clone(), config, seed(), initial)
+        .map_err(|error| JsValue::from_str(&error.to_string()))?;
 
     STARTED.with(|started| started.set(true));
 
@@ -62,7 +67,9 @@ pub fn start(config: &str) -> Result<(), JsValue> {
         .insert_resource(ClearColor(Color::srgb(0.025, 0.022, 0.034)))
         .insert_resource(AudioControls(controls))
         .insert_resource(PerformanceState(performance))
-        .insert_resource(TimbreOutput(timbre))
+        .insert_resource(FieldState(field))
+        .insert_resource(sound)
+        .insert_resource(SoundOutput(output))
         .add_plugins(performance::plugin)
         .insert_non_send(stream)
         .add_plugins(ui::plugin)

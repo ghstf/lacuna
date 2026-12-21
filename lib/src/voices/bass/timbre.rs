@@ -1,7 +1,7 @@
 use super::{BassParameters, distortion::DistortionParameters};
 
 /// The continuous parameters affected by bass family transformations.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct BassTimbre {
     pub morph: f32,
     pub warp: f32,
@@ -28,8 +28,18 @@ impl BassTimbre {
     }
 
     pub(crate) fn interpolate(self, target: Self, amount: f32) -> Self {
-        let blend = |from: f32, to: f32| from + (to - from) * amount;
+        self.combine(target, |from, to| from + (to - from) * amount)
+    }
 
+    pub(crate) fn difference(self, baseline: Self) -> Self {
+        self.combine(baseline, |value, base| value - base)
+    }
+
+    pub(crate) fn offset(self, trim: Self) -> Self {
+        self.combine(trim, |base, offset| (base + offset).clamp(0.0, 1.0))
+    }
+
+    fn combine(self, target: Self, blend: impl Fn(f32, f32) -> f32) -> Self {
         Self {
             morph: blend(self.morph, target.morph),
             warp: blend(self.warp, target.warp),

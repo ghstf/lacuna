@@ -1,0 +1,200 @@
+use std::f32::consts::{PI, TAU};
+
+use bevy::{prelude::*, window::PrimaryWindow};
+use lacuna_lib::performance::field::{anchor, weights};
+
+use crate::{
+    audio::AudioControls,
+    performance::{FieldState, PerformanceState},
+};
+
+use super::Geometry;
+
+const COLORS: [[f32; 3]; 6] = [
+    [0.56, 0.57, 0.73],
+    [0.61, 0.49, 0.65],
+    [0.77, 0.56, 0.49],
+    [0.70, 0.39, 0.48],
+    [0.45, 0.48, 0.54],
+    [0.57, 0.70, 0.66],
+];
+
+#[derive(Default)]
+pub(super) struct Animation {
+    amplitude: f32,
+    wander: f32,
+    morph: f32,
+}
+
+pub(super) fn draw(
+    window: Single<&Window, With<PrimaryWindow>>,
+    controls: Res<AudioControls>,
+    field: Res<FieldState>,
+    performance: Res<PerformanceState>,
+    time: Res<Time>,
+    mut animation: Local<Animation>,
+    mut gizmos: Gizmos,
+) {
+    let geometry = Geometry::new(&window);
+    let dt = time.delta_secs();
+    let t = time.elapsed_secs();
+    let peak = controls
+        .0
+        .trace()
+        .iter()
+        .flatten()
+        .fold(0.0_f32, |peak, sample| peak.max(sample.abs()));
+
+    // Follow the actual output amplitude with a 100 ms time constant.
+    animation.amplitude +=
+        ((peak * 3.0).clamp(0.0, 1.0) - animation.amplitude) * (1.0 - (-10.0 * dt).exp());
+    animation.wander +=
+        (f32::from(field.0.wandering()) - animation.wander) * (1.0 - (-4.0 * dt).exp());
+    animation.morph +=
+        (f32::from(performance.0.is_transitioning()) - animation.morph) * (1.0 - (-4.0 * dt).exp());
+
+    guides(&mut gizmos, geometry);
+    orbit(&mut gizmos, geometry, t, animation.wander);
+
+    let origin = geometry.point(field.0.position());
+    let target = geometry.point(field.0.target());
+    gizmos.line_2d(
+        geometry.world(origin),
+        geometry.world(target),
+        Color::srgba(0.73, 0.65, 0.85, 0.30),
+    );
+    gizmos
+        .circle_2d(geometry.world(target), 9.0, super::super::INK)
+        .resolution(24);
+    gizmos.circle_2d(geometry.world(target), 3.0, super::super::INK);
+
+    let weights = weights(field.0.position());
+    let tint: [f32; 3] = std::array::from_fn(|channel| {
+        COLORS
+            .iter()
+            .zip(weights)
+            .map(|(rgb, weight)| rgb[channel] * weight)
+            .sum()
+    });
+    contours(&mut gizmos, geometry, origin, tint, t, &animation);
+}
+
+fn guides(gizmos: &mut Gizmos, geometry: Geometry) {
+    let center = geometry.world(geometry.center);
+    let guide = Color::srgba(0.48, 0.40, 0.57, 0.28);
+
+    for ratio in [0.25, 0.5, 0.75, 1.0] {
+        gizmos
+            .circle_2d(center, geometry.radius * ratio, guide)
+            .resolution(128);
+    }
+
+    for (index, [r, g, b]) in COLORS.into_iter().enumerate() {
+        let point = geometry.world(geometry.point(anchor(index)));
+        gizmos.line_2d(center, point, guide);
+        gizmos.circle_2d(point, 3.0, Color::srgb(r, g, b));
+    }
+}
+
+fn orbit(gizmos: &mut Gizmos, geometry: Geometry, time: f32, opacity: f32) {
+    if opacity < 0.001 {
+        return;
+    }
+
+    // Two soft opposing trails orbit at 90% of the field radius.
+    let radius = geometry.radius * (0.90 + 0.012 * (time * 0.35).sin());
+    for (offset, [r, g, b]) in [(0.0, [0.57, 0.78, 0.73]), (PI, [0.76, 0.61, 0.90])] {
+        let angle = time * 0.30 + offset;
+        for segment in 0..48 {
+            let a = segment as f32 / 48.0;
+            let b_step = (segment + 1) as f32 / 48.0;
+            let point = |progress| {
+                geometry.world(
+                    geometry.center + Vec2::from_angle(angle - (1.0 - progress) * 1.2) * radius,
+                )
+            };
+
+            gizmos.line_2d(
+                point(a),
+                point(b_step),
+                Color::srgba(r, g, b, opacity * a * a * 0.50),
+            );
+        }
+
+        let head = geometry.world(geometry.center + Vec2::from_angle(angle) * radius);
+        for (size, alpha) in [(8.0, 0.04), (4.0, 0.13), (1.5, 0.85)] {
+            gizmos.circle_2d(head, size, Color::srgba(r, g, b, opacity * alpha));
+        }
+    }
+}
+
+fn contours(
+    gizmos: &mut Gizmos,
+    geometry: Geometry,
+    origin: Vec2,
+    tint: [f32; 3],
+    time: f32,
+    animation: &Animation,
+) {
+    let amplitude = animation.amplitude;
+    let morph = animation.morph;
+    let size = geometry.radius * (0.18 + 0.10 * amplitude + 0.035 * (time * 1.4).sin());
+    let fullness = ((amplitude - 0.005).max(0.0) / 0.995).sqrt();
+
+    // At silence only the outer contours remain; sound fills the center inward.
+    for layer in 0..36 {
+        let f = (layer + 1) as f32 / 36.0;
+        let fill = ((f - (0.92 - fullness * 0.92)) / 0.08).clamp(0.0, 1.0);
+        if fill == 0.0 {
+            continue;
+        }
+
+        let points = (0..=100).map(|i| {
+            let angle = TAU * i as f32 / 100.0;
+            // Three spatial harmonics give the shell a slowly shifting irregular contour.
+            // Audio increases the finer ripples; morph adds independent twisting waves.
+            let wave = 1.0
+                + 0.15 * (angle * 3.0 + time * 0.7 + f).sin()
+                + 0.09 * (angle * 5.0 - time * 1.1).cos()
+                + (0.06 + amplitude * 0.12) * (angle * 9.0 + time * 2.4 + f * 2.5).sin()
+                + morph
+                    * (0.08 * (angle * 2.0 - time * 0.65 + f * 3.0).sin()
+                        + 0.045 * (angle * 7.0 + time * 0.9 - f * 2.0).cos());
+            let twist = morph * 0.16 * (time * 0.4 + f * TAU).sin();
+
+            geometry.world(origin + Vec2::from_angle(angle + twist) * size * f * wave)
+        });
+
+        gizmos.linestrip_2d(
+            points,
+            Color::srgba(
+                0.48 + tint[0] * 0.36 + morph * 0.04 * (time * 0.7 + f * TAU).sin(),
+                0.37 + tint[1] * 0.36 + morph * 0.045 * (time * 0.6 - f * TAU).cos(),
+                0.61 + tint[2] * 0.36,
+                (0.08 + f * 0.27 + morph * 0.04) * fill,
+            ),
+        );
+    }
+
+    if morph > 0.001 {
+        // Three rotating elliptical ribbons make transformations visible on the shell.
+        for ribbon in 0..3 {
+            let phase = time * 0.55 + ribbon as f32 * TAU / 3.0;
+            let turn = Vec2::from_angle(phase * 0.28);
+            let points = (0..=96).map(|point| {
+                let angle = point as f32 / 96.0 * TAU;
+                let surface = Vec2::new(
+                    angle.cos() * 0.88,
+                    angle.sin() * 0.65 * phase.cos() + (angle * 3.0 + phase).sin() * 0.08,
+                );
+
+                geometry.world(origin + surface.rotate(turn) * size)
+            });
+
+            gizmos.linestrip_2d(
+                points,
+                Color::srgba(0.66 + 0.12 * phase.sin(), 0.79, 0.89, morph * 0.36),
+            );
+        }
+    }
+}

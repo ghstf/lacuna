@@ -1,3 +1,7 @@
+pub mod field;
+pub mod sound;
+mod wander;
+
 use rand::{RngExt, SeedableRng, rngs::SmallRng};
 
 use crate::{
@@ -31,9 +35,10 @@ pub struct BassPerformance {
     families: BassFamilies,
     family: BassFamily,
     random: SmallRng,
-    from: BassTimbre,
-    current: BassTimbre,
-    target: BassTimbre,
+    from_trim: BassTimbre,
+    current_trim: BassTimbre,
+    baseline: BassTimbre,
+    target_trim: BassTimbre,
     elapsed: f32,
     duration: f32,
 }
@@ -46,9 +51,10 @@ impl BassPerformance {
             families: config.families,
             family: BassFamily::default(),
             random: SmallRng::seed_from_u64(u64::from(seed)),
-            from: initial,
-            current: initial,
-            target: initial,
+            from_trim: BassTimbre::default(),
+            current_trim: BassTimbre::default(),
+            target_trim: BassTimbre::default(),
+            baseline: initial,
             elapsed: config.transition_bars,
             duration: config.transition_bars,
         }
@@ -59,7 +65,11 @@ impl BassPerformance {
     }
 
     pub fn current(&self) -> BassTimbre {
-        self.current
+        self.baseline.offset(self.current_trim)
+    }
+
+    pub fn set_baseline(&mut self, baseline: BassTimbre) {
+        self.baseline = baseline;
     }
 
     pub fn is_transitioning(&self) -> bool {
@@ -68,7 +78,7 @@ impl BassPerformance {
 
     pub fn select(&mut self, family: BassFamily) {
         self.family = family;
-        self.from = self.current;
+        self.from_trim = self.current_trim;
         let shape = match family {
             BassFamily::Round => self.families.round,
             BassFamily::Rubber => self.families.rubber,
@@ -76,7 +86,8 @@ impl BassPerformance {
             BassFamily::Buzz => self.families.buzz,
         };
 
-        self.target = sample_family(shape, &mut self.random);
+        // Family targets become persistent, unclipped offsets from the current mood.
+        self.target_trim = sample_family(shape, &mut self.random).difference(self.baseline);
         self.elapsed = 0.0;
     }
 
@@ -92,13 +103,13 @@ impl BassPerformance {
         self.elapsed = (self.elapsed + bars).min(self.duration);
 
         if self.elapsed == self.duration {
-            self.current = self.target;
+            self.current_trim = self.target_trim;
         } else {
             // Cubic smoothstep has zero velocity at both ends of the ramp.
             let t = self.elapsed / self.duration;
             let amount = t * t * (3.0 - 2.0 * t);
 
-            self.current = self.from.interpolate(self.target, amount);
+            self.current_trim = self.from_trim.interpolate(self.target_trim, amount);
         }
     }
 }

@@ -91,3 +91,131 @@ level = 0.62      # Voice output level
 squash = 0.75
 tone = 0.5        # Neutral at 0.5
 duck = 1.0        # Kick-driven instrument attenuation
+
+
+# Emotion field: automatic wander resumes after manual interaction, in bars.
+[emotions]
+resume_bars = 24.0
+follow_seconds = 7.5
+
+# Each emotion defines a sound palette and post-voice mix gains.
+
+[emotions.grief.bass]
+morph = 0.25
+warp = 0.12
+sub = 0.65
+filter = 0.3
+motion = 0.15
+glide = 0.35
+release = 0.6
+drive = 0.25
+gain = 0.35
+
+[emotions.grief.percussion]
+density = 0.22
+fracture = 0.12
+evolve = 0.12
+tone = 0.1
+decay = 0.65
+corrosion = 0.18
+gain = 0.3
+
+[emotions.dread.bass]
+morph = 0.4
+warp = 0.35
+sub = 0.65
+filter = 0.25
+motion = 0.3
+glide = 0.15
+release = 0.45
+drive = 0.45
+gain = 0.42
+
+[emotions.dread.percussion]
+density = 0.3
+fracture = 0.25
+evolve = 0.25
+tone = 0.1
+decay = 0.45
+corrosion = 0.5
+gain = 0.4
+
+[emotions.panic.bass]
+morph = 0.65
+warp = 0.65
+sub = 0.4
+filter = 0.6
+motion = 0.75
+glide = 0.02
+release = 0.1
+drive = 0.65
+gain = 0.5
+
+[emotions.panic.percussion]
+density = 0.38
+fracture = 0.4
+evolve = 0.8
+tone = 0.22
+decay = 0.06
+corrosion = 0.9
+gain = 0.75
+
+[emotions.bloom.bass]
+morph = 0.38
+warp = 0.12
+sub = 0.68
+filter = 0.54
+motion = 0.4
+glide = 0.32
+release = 0.6
+drive = 0.2
+gain = 0.48
+
+[emotions.bloom.percussion]
+density = 0.3
+fracture = 0.06
+evolve = 0.3
+tone = 0.22
+decay = 0.64
+corrosion = 0.12
+gain = 0.45
+
+[emotions.void.bass]
+morph = 0.1
+warp = 0.03
+sub = 0.8
+filter = 0.15
+motion = 0.04
+glide = 0.45
+release = 0.7
+drive = 0.05
+gain = 0.12
+
+[emotions.void.percussion]
+density = 0
+fracture = 0
+evolve = 0.02
+tone = 0.05
+decay = 0.85
+corrosion = 0.04
+gain = 0
+
+[emotions.dream.bass]
+morph = 0.3
+warp = 0.08
+sub = 0.6
+filter = 0.45
+motion = 0.25
+glide = 0.5
+release = 0.65
+drive = 0.12
+gain = 0.32
+
+[emotions.dream.percussion]
+density = 0.25
+fracture = 0.05
+evolve = 0.2
+tone = 0.15
+decay = 0.6
+corrosion = 0.08
+gain = 0.225

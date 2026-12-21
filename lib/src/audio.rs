@@ -7,18 +7,16 @@ use crate::{
     effects::compressor::Compressor,
     music::clock::Clock,
     notes::NoteMessage,
-    voices::{
-        bass::{Bass, timbre::BassTimbre},
-        percussion::{Percussion, PercussionParameters},
-    },
+    performance::sound::SoundTargets,
+    voices::{bass::Bass, percussion::Percussion},
 };
 
-/// Main-thread producer of complete bass timbre snapshots.
-pub struct TimbreControls(Input<BassTimbre>);
+/// Main-thread producer of complete performance snapshots.
+pub struct PerformanceControls(Input<SoundTargets>);
 
-impl TimbreControls {
-    pub fn set_bass_timbre(&mut self, timbre: BassTimbre) {
-        self.0.write(timbre);
+impl PerformanceControls {
+    pub fn publish(&mut self, targets: SoundTargets) {
+        self.0.write(targets);
     }
 }
 
@@ -32,8 +30,6 @@ pub struct Controls {
     muted: AtomicBool,
     audition_notes: [AtomicU64; 2],
     percussion_enabled: AtomicBool,
-    percussion_density: AtomicU32,
-    percussion_corrosion: AtomicU32,
     pattern_revision: AtomicU32,
     bars: AtomicU64,
     trace: [AtomicU64; TRACE_FRAMES],
@@ -42,26 +38,20 @@ pub struct Controls {
 
 impl Default for Controls {
     fn default() -> Self {
-        Self::new(PercussionParameters::default())
-    }
-}
-
-impl Controls {
-    pub fn new(percussion: PercussionParameters) -> Self {
         Self {
             volume: AtomicU32::new(0.5_f32.to_bits()),
             muted: AtomicBool::new(false),
             audition_notes: std::array::from_fn(|_| AtomicU64::new(0)),
             percussion_enabled: AtomicBool::new(false),
-            percussion_density: AtomicU32::new(percussion.density.to_bits()),
-            percussion_corrosion: AtomicU32::new(percussion.corrosion.to_bits()),
             pattern_revision: AtomicU32::new(0),
             bars: AtomicU64::new(0),
             trace: std::array::from_fn(|_| AtomicU64::new(0)),
             cursor: AtomicUsize::new(0),
         }
     }
+}
 
+impl Controls {
     pub fn bars(&self) -> f64 {
         f64::from_bits(self.bars.load(Ordering::Relaxed))
     }
@@ -72,28 +62,6 @@ impl Controls {
 
     pub fn set_percussion_enabled(&self, enabled: bool) {
         self.percussion_enabled.store(enabled, Ordering::Relaxed);
-    }
-
-    pub fn percussion_density(&self) -> f32 {
-        f32::from_bits(self.percussion_density.load(Ordering::Relaxed))
-    }
-
-    pub fn set_percussion_density(&self, density: f32) {
-        if density.is_finite() {
-            self.percussion_density
-                .store(density.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
-        }
-    }
-
-    pub fn percussion_corrosion(&self) -> f32 {
-        f32::from_bits(self.percussion_corrosion.load(Ordering::Relaxed))
-    }
-
-    pub fn set_percussion_corrosion(&self, corrosion: f32) {
-        if corrosion.is_finite() {
-            self.percussion_corrosion
-                .store(corrosion.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
-        }
     }
 
     pub fn new_percussion_pattern(&self) {
@@ -165,7 +133,9 @@ pub struct Engine {
     clock: Clock,
     compressor: Compressor,
     pattern_revision: u32,
-    bass_timbre: Output<BassTimbre>,
+    targets: Output<SoundTargets>,
+    gains: [f32; 2],
+    gain_smoothing: f32,
     audition_notes: [u64; 2],
     sample_rate: f32,
     volume: f32,
@@ -174,13 +144,16 @@ pub struct Engine {
 }
 
 impl Engine {
-    pub fn new(sample_rate: u32, config: Config, seed: u32) -> (Self, TimbreControls) {
-        let initial = BassTimbre::new(config.bass.parameters, config.bass.distortion);
+    pub fn new(sample_rate: u32, config: Config, seed: u32) -> (Self, PerformanceControls) {
+        let initial = SoundTargets::new(&config);
         let (input, output) = triple_buffer(&initial);
 
         let engine = Self {
             bass: Bass::new(sample_rate, config.bass.parameters, config.bass.distortion),
-            bass_timbre: output,
+            targets: output,
+            gains: [1.0; 2],
+            // Smooth final voice gains at the sample rate (about 2.3 ms at 48 kHz).
+            gain_smoothing: (0.009 * 48_000.0 / sample_rate as f32).min(1.0),
             percussion: Percussion::new(sample_rate, config.percussion, seed),
             clock: Clock::new(sample_rate, config.music.tempo),
             compressor: Compressor::new(sample_rate, config.master),
@@ -192,7 +165,7 @@ impl Engine {
             trace_stride: 0,
         };
 
-        (engine, TimbreControls(input))
+        (engine, PerformanceControls(input))
     }
 
     /// Accept any frame count, updating audition state at bounded block boundaries.
@@ -201,7 +174,10 @@ impl Engine {
             self.sync_notes(controls);
 
             // Consume the latest complete target without waiting for the UI thread.
-            self.bass.set_timbre(*self.bass_timbre.read());
+            let targets = *self.targets.read();
+            self.bass.set_timbre(targets.bass);
+            self.bass.set_motion(targets.bass_motion);
+            self.percussion.set_parameters(targets.percussion);
 
             let revision = controls.pattern_revision.load(Ordering::Relaxed);
             if revision != self.pattern_revision {
@@ -210,13 +186,16 @@ impl Engine {
             }
 
             let enabled = controls.percussion_enabled();
-            let density = controls.percussion_density();
-            let corrosion = controls.percussion_corrosion();
 
             for frame in block {
                 let clock = self.clock.tick();
-                let sample = self.bass.next_sample();
-                let (drums, key) = self.percussion.sample(clock, enabled, density, corrosion);
+                self.gains[0] += (targets.bass_gain - self.gains[0]) * self.gain_smoothing;
+                self.gains[1] += (targets.percussion_gain - self.gains[1]) * self.gain_smoothing;
+
+                let sample = self.bass.next_sample() * self.gains[0];
+                let (drums, key) = self.percussion.sample(clock, enabled);
+                let drums = drums.map(|sample| sample * self.gains[1]);
+                let key = key * self.gains[1];
                 let mixed = self.compressor.sample([sample; 2], drums, key);
 
                 *frame = self.master(controls, mixed);

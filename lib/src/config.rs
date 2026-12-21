@@ -8,7 +8,10 @@ use crate::{
     },
 };
 
+mod emotions;
 mod families;
+
+pub use emotions::{BassMood, EmotionConfig, Mood, PercussionMood};
 
 pub use families::BassFamilies;
 pub(crate) use families::{BassFamilyShape, FamilyRange};
@@ -18,6 +21,7 @@ pub(crate) use families::{BassFamilyShape, FamilyRange};
 pub struct Config {
     version: u32,
     pub music: MusicConfig,
+    pub emotions: EmotionConfig,
     pub bass: BassConfig,
     pub percussion: PercussionParameters,
     pub master: CompressorParameters,
@@ -96,6 +100,7 @@ impl Config {
         }
 
         definition.bass.families.validate()?;
+        definition.emotions.validate()?;
 
         Ok(definition)
     }

@@ -81,6 +81,7 @@ pub struct Bass {
     rate: f32,
     parameters: BassParameters,
     target: BassTimbre,
+    target_motion: f32,
     distortion: Distortion,
     held: HeldNotes,
     selected: Option<HeldNote>,
@@ -108,6 +109,7 @@ impl Bass {
             rate: sample_rate as f32,
             parameters,
             target: BassTimbre::new(parameters, distortion),
+            target_motion: parameters.motion,
             distortion: Distortion::new(sample_rate, distortion),
             held: HeldNotes::default(),
             selected: None,
@@ -141,6 +143,10 @@ impl Bass {
         self.distortion.set_drive(timbre.drive);
     }
 
+    pub fn set_motion(&mut self, motion: f32) {
+        self.target_motion = motion;
+    }
+
     fn smooth_timbre(&mut self) {
         // Per-sample control smoothing avoids abrupt changes at block boundaries
         // and has an approximately 10 ms response at 48 kHz.
@@ -155,6 +161,7 @@ impl Bass {
         step(&mut self.parameters.resonance, self.target.resonance);
         step(&mut self.parameters.glide, self.target.glide);
         step(&mut self.parameters.release, self.target.release);
+        step(&mut self.parameters.motion, self.target_motion);
     }
 
     pub fn next_sample(&mut self) -> f32 {

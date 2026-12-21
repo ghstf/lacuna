@@ -13,7 +13,7 @@ use bevy::{
     window::PrimaryWindow,
 };
 
-use crate::audio::AudioControls;
+use crate::{audio::AudioControls, scope};
 
 use super::{INK, MINT, PANEL, families, label, percussion};
 
@@ -29,6 +29,9 @@ const NOTES: [(u8, &str, KeyCode, &str); 8] = [
 ];
 
 #[derive(Component)]
+struct AuditionPanel;
+
+#[derive(Component)]
 struct AuditionNote {
     pitch: u8,
     key: KeyCode,
@@ -40,7 +43,7 @@ struct HeldPointers(HashMap<PointerId, u8>);
 
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<HeldPointers>()
-        .add_systems(Update, update);
+        .add_systems(Update, (update, layout));
 }
 
 pub(super) fn spawn(parent: &mut ChildSpawnerCommands, font: &Handle<Font>) {
@@ -50,14 +53,14 @@ pub(super) fn spawn(parent: &mut ChildSpawnerCommands, font: &Handle<Font>) {
                 position_type: PositionType::Absolute,
                 left: px(16),
                 right: px(16),
-                top: px(0),
-                bottom: px(0),
+                bottom: px(164),
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
                 ..default()
             },
             Pickable::IGNORE,
             GlobalZIndex(40),
+            AuditionPanel,
         ))
         .with_children(|root| {
             root.spawn((
@@ -65,7 +68,7 @@ pub(super) fn spawn(parent: &mut ChildSpawnerCommands, font: &Handle<Font>) {
                     width: percent(100),
                     max_width: px(440),
                     flex_direction: FlexDirection::Column,
-                    row_gap: px(12),
+                    row_gap: px(6),
                     ..default()
                 },
                 Pickable::IGNORE,
@@ -124,6 +127,17 @@ pub(super) fn spawn(parent: &mut ChildSpawnerCommands, font: &Handle<Font>) {
                     });
             });
         });
+}
+
+fn layout(
+    window: Single<&Window, With<PrimaryWindow>>,
+    mut panel: Single<&mut Node, With<AuditionPanel>>,
+) {
+    let bottom = px(scope::height(&window) + 4.0);
+
+    if panel.bottom != bottom {
+        panel.bottom = bottom;
+    }
 }
 
 fn press_note(

@@ -86,7 +86,7 @@ fn phrase_repeats_and_density_preserves_anchors() {
 #[test]
 fn percussion_is_stereo_and_silencing_it_does_not_stop_clock() {
     let config = config();
-    let controls = Controls::new(config.percussion);
+    let controls = Controls::default();
     let (mut engine, _) = Engine::new(48_000, config, 42);
     let mut frames = [[0.0; 2]; 4096];
 

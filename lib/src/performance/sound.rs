@@ -1,0 +1,204 @@
+use rand::{RngExt, SeedableRng, rngs::SmallRng};
+
+use crate::{
+    config::{BassMood, Config, Mood, PercussionMood},
+    voices::{bass::timbre::BassTimbre, percussion::PercussionParameters},
+};
+
+use super::field::{EmotionField, weights};
+
+/// One coherent parameter snapshot for both voices and their mix gains.
+#[derive(Clone, Copy)]
+pub struct SoundTargets {
+    pub bass: BassTimbre,
+    pub bass_motion: f32,
+    pub percussion: PercussionParameters,
+    pub bass_gain: f32,
+    pub percussion_gain: f32,
+}
+
+impl SoundTargets {
+    pub fn new(config: &Config) -> Self {
+        Self {
+            bass: BassTimbre::new(config.bass.parameters, config.bass.distortion),
+            bass_motion: config.bass.parameters.motion,
+            percussion: config.percussion,
+            bass_gain: 1.0,
+            percussion_gain: 1.0,
+        }
+    }
+}
+
+pub struct EmotionSound {
+    defaults: SoundTargets,
+    palette: [Mood; 6],
+    current: [Mood; 6],
+    target: [Mood; 6],
+    selected: Option<usize>,
+    random: SmallRng,
+    bloom_phase: f32,
+    gains: [f32; 2],
+}
+
+impl EmotionSound {
+    pub fn new(config: &Config, seed: u32) -> Self {
+        let palette = config.emotions.palette();
+        let mut random = SmallRng::seed_from_u64(u64::from(seed));
+        let current = palette.map(|mood| varied(mood, &mut random));
+        let initial = blend(current, [1.0 / 6.0; 6]);
+
+        Self {
+            defaults: SoundTargets::new(config),
+            palette,
+            current,
+            target: current,
+            selected: None,
+            random,
+            bloom_phase: 0.0,
+            gains: [initial.bass.gain, initial.percussion.gain],
+        }
+    }
+
+    pub fn advance(&mut self, field: &EmotionField, bars: f32, seconds: f32) -> SoundTargets {
+        let target_weights = weights(field.target());
+        let dominant = target_weights
+            .iter()
+            .enumerate()
+            .max_by(|a, b| a.1.total_cmp(b.1))
+            .unwrap()
+            .0;
+
+        // Hysteresis refreshes a mood on entry, then keeps its character stable.
+        if field.target().length() < 0.45 || target_weights[dominant] < 0.55 {
+            self.selected = None;
+        } else if target_weights[dominant] > 0.70 && self.selected != Some(dominant) {
+            self.target[dominant] = varied(self.palette[dominant], &mut self.random);
+            self.selected = Some(dominant);
+        }
+
+        let variation_amount = 1.0 - (-seconds / 2.0).exp();
+        for (current, target) in self.current.iter_mut().zip(self.target) {
+            *current = interpolate(*current, target, variation_amount);
+        }
+
+        let sounding = weights(field.position());
+        let mood = blend(self.current, sounding);
+
+        // A fully held Bloom breathes over 30 bars; other moods slow its phase.
+        self.bloom_phase = (self.bloom_phase + bars * target_weights[3] / 30.0).rem_euclid(1.0);
+        let swell = 0.5 - 0.5 * (std::f32::consts::TAU * self.bloom_phase).cos();
+        let bloom = self.current[3];
+        let gain_targets = [
+            mood.bass.gain - bloom.bass.gain * sounding[3] * 0.22 * (1.0 - swell),
+            mood.percussion.gain - bloom.percussion.gain * sounding[3] * 0.40 * (1.0 - swell),
+        ];
+        let gain_amount = 1.0 - (-seconds / 1.2).exp();
+        for (gain, target) in self.gains.iter_mut().zip(gain_targets) {
+            *gain += (target - *gain) * gain_amount;
+        }
+
+        let b = mood.bass;
+        let p = mood.percussion;
+
+        SoundTargets {
+            bass: BassTimbre {
+                morph: b.morph,
+                warp: b.warp,
+                sub: b.sub,
+                filter: b.filter,
+                resonance: self.defaults.bass.resonance,
+                glide: b.glide,
+                release: b.release,
+                drive: b.drive,
+            },
+            bass_motion: b.motion,
+            percussion: PercussionParameters {
+                density: p.density,
+                fracture: p.fracture,
+                evolve: p.evolve,
+                tone: p.tone,
+                decay: p.decay,
+                corrosion: p.corrosion,
+                level: self.defaults.percussion.level,
+            },
+            bass_gain: self.gains[0],
+            percussion_gain: self.gains[1],
+        }
+    }
+}
+
+fn blend(palette: [Mood; 6], weights: [f32; 6]) -> Mood {
+    let mut mix = palette[0];
+    let mut total = weights[0];
+
+    for (mood, weight) in palette.into_iter().zip(weights).skip(1) {
+        total += weight;
+        if total > 0.0 {
+            mix = interpolate(mix, mood, weight / total);
+        }
+    }
+
+    mix
+}
+
+fn interpolate(a: Mood, b: Mood, amount: f32) -> Mood {
+    let lerp = |from: f32, to: f32| from + (to - from) * amount;
+
+    Mood {
+        bass: BassMood {
+            morph: lerp(a.bass.morph, b.bass.morph),
+            warp: lerp(a.bass.warp, b.bass.warp),
+            sub: lerp(a.bass.sub, b.bass.sub),
+            filter: lerp(a.bass.filter, b.bass.filter),
+            motion: lerp(a.bass.motion, b.bass.motion),
+            glide: lerp(a.bass.glide, b.bass.glide),
+            release: lerp(a.bass.release, b.bass.release),
+            drive: lerp(a.bass.drive, b.bass.drive),
+            gain: lerp(a.bass.gain, b.bass.gain),
+        },
+        percussion: PercussionMood {
+            density: lerp(a.percussion.density, b.percussion.density),
+            fracture: lerp(a.percussion.fracture, b.percussion.fracture),
+            evolve: lerp(a.percussion.evolve, b.percussion.evolve),
+            tone: lerp(a.percussion.tone, b.percussion.tone),
+            decay: lerp(a.percussion.decay, b.percussion.decay),
+            corrosion: lerp(a.percussion.corrosion, b.percussion.corrosion),
+            gain: lerp(a.percussion.gain, b.percussion.gain),
+        },
+    }
+}
+
+fn varied(mut mood: Mood, random: &mut SmallRng) -> Mood {
+    let [energy, color, space, motion] = std::array::from_fn(|_| random.random_range(-1.0..1.0));
+    let mut vary = |value: f32, axis: f32, span: Option<f32>| {
+        // Center values can vary by up to 0.20; values at the extremes by 0.04.
+        let span = span.unwrap_or(0.04 + 0.16 * 4.0 * value * (1.0 - value));
+        let offset = (axis * 0.8 + random.random_range(-1.0..1.0) * 0.2) * span;
+
+        (value + offset).clamp(0.0, 1.0)
+    };
+
+    let b = &mut mood.bass;
+    b.morph = vary(b.morph, color, None);
+    b.warp = vary(b.warp, energy, None);
+    b.sub = vary(b.sub, -energy, None);
+    b.filter = vary(b.filter, motion, None);
+    b.motion = vary(b.motion, motion, None);
+    b.glide = vary(b.glide, motion, None);
+    b.release = vary(b.release, space, None);
+    b.drive = vary(b.drive, energy, None);
+
+    let p = &mut mood.percussion;
+    p.density = vary(p.density, energy, Some(0.04));
+    p.fracture = vary(p.fracture, energy, Some(0.035));
+    p.evolve = vary(p.evolve, motion, None);
+    p.tone = vary(p.tone, color, Some(0.035));
+    p.decay = vary(p.decay, space, None);
+    p.corrosion = vary(p.corrosion, motion, None);
+
+    // Mix variation is relative, so a silent region stays silent.
+    b.gain = (b.gain * random.random_range(0.9..1.1)).clamp(0.0, 1.0);
+    p.gain = (p.gain * random.random_range(0.9..1.1)).clamp(0.0, 1.0);
+
+    mood
+}

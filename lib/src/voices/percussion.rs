@@ -50,8 +50,7 @@ pub struct Percussion {
     rhythm: Rhythm,
     voices: Voices,
     parameters: PercussionParameters,
-    density: f32,
-    corrosion: f32,
+    target: PercussionParameters,
     smoothing: f32,
     gate: f32,
     dc: [f32; 2],
@@ -69,8 +68,7 @@ impl Percussion {
             rhythm: Rhythm::new(seed),
             voices,
             parameters,
-            density: parameters.density,
-            corrosion: parameters.corrosion,
+            target: parameters,
             // Twelve-millisecond control and audition gain smoothing.
             smoothing: 1.0 - (-1.0 / (rate * 0.012)).exp(),
             gate: 0.0,
@@ -86,19 +84,30 @@ impl Percussion {
         self.rhythm.regenerate();
     }
 
-    pub fn sample(
-        &mut self,
-        clock: ClockFrame,
-        enabled: bool,
-        density: f32,
-        corrosion: f32,
-    ) -> ([f32; 2], f32) {
-        self.density += (density - self.density) * self.smoothing;
-        self.corrosion += (corrosion - self.corrosion) * self.smoothing;
+    pub fn set_parameters(&mut self, target: PercussionParameters) {
+        self.target = target;
+
+        // Decay coefficients smooth inside the hit bank.
+        if self.parameters.decay != target.decay {
+            self.voices.configure(target.decay);
+            self.parameters.decay = target.decay;
+        }
+    }
+
+    pub fn sample(&mut self, clock: ClockFrame, enabled: bool) -> ([f32; 2], f32) {
+        let step =
+            |current: &mut f32, target: f32| *current += (target - *current) * self.smoothing;
+        step(&mut self.parameters.density, self.target.density);
+        step(&mut self.parameters.fracture, self.target.fracture);
+        step(&mut self.parameters.evolve, self.target.evolve);
+        step(&mut self.parameters.tone, self.target.tone);
+        step(&mut self.parameters.corrosion, self.target.corrosion);
+        step(&mut self.parameters.level, self.target.level);
+
         self.gate += (f32::from(enabled) - self.gate) * self.smoothing;
 
         let p = self.parameters;
-        let strikes = self.rhythm.tick(clock, self.density, p.fracture, p.evolve);
+        let strikes = self.rhythm.tick(clock, p.density, p.fracture, p.evolve);
         if enabled {
             self.kick = self.kick.max(strikes[0].velocity);
             self.voices.strike(strikes);
@@ -108,7 +117,7 @@ impl Percussion {
         let key = self.kick * level;
         self.kick *= self.kick_release;
 
-        let sound = self.voices.sample(p.tone, self.corrosion);
+        let sound = self.voices.sample(p.tone, p.corrosion);
         let frame = std::array::from_fn(|channel| {
             self.dc[channel] += (sound[channel] - self.dc[channel]) * self.dc_step;
             let output = (sound[channel] - self.dc[channel]).tanh() * 0.88 * level;

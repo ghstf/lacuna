@@ -6,6 +6,11 @@ pub(super) fn setup(mut commands: Commands) {
     commands.spawn(Camera2d);
 }
 
+pub(super) fn height(window: &Window) -> f32 {
+    // Keep space available for the field and audition controls on short windows.
+    160.0_f32.min(window.height() * 0.22)
+}
+
 pub(super) fn draw(
     controls: Res<AudioControls>,
     window: Single<&Window>,
@@ -25,10 +30,9 @@ pub(super) fn draw(
     // Follow an 85% amplitude target exponentially at 5/s (200 ms time constant).
     *gain += (0.85 / peak - *gain) * (1.0 - (-5.0 * time.delta_secs()).exp());
 
-    // Center the trace in the bottom 160 logical pixels, or the whole window
-    // when it is shorter. Bevy world-space Y increases upward.
+    // Center the trace in its bottom band. Bevy world-space Y increases upward.
     let width = window.width();
-    let height = 160.0_f32.min(window.height());
+    let height = height(&window);
     let center = (height - window.height()) * 0.5;
 
     let colors = [

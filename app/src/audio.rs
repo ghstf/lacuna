@@ -4,8 +4,9 @@ use std::sync::Arc;
 use bevy::{ecs as bevy_ecs, prelude::Resource};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use lacuna_lib::{
-    audio::{BLOCK_SIZE, Controls, Engine, TimbreControls},
+    audio::{BLOCK_SIZE, Controls, Engine, PerformanceControls},
     config::Config,
+    performance::sound::SoundTargets,
 };
 
 #[derive(Resource)]
@@ -20,7 +21,8 @@ impl Playback {
         controls: Arc<Controls>,
         definition: Config,
         seed: u32,
-    ) -> Result<(Self, TimbreControls), Box<dyn std::error::Error>> {
+        initial: SoundTargets,
+    ) -> Result<(Self, PerformanceControls), Box<dyn std::error::Error>> {
         let host = cpal::host_from_id(cpal::HostId::AudioWorklet)?;
         let device = host
             .default_output_device()
@@ -32,7 +34,9 @@ impl Playback {
         };
 
         let sample_rate = config.sample_rate;
-        let (mut engine, timbre) = Engine::new(sample_rate, definition, seed);
+        let (mut engine, mut performance) = Engine::new(sample_rate, definition, seed);
+        performance.publish(initial);
+
         let mut scratch = [[0.0; 2]; BLOCK_SIZE];
 
         let stream = device.build_output_stream(
@@ -57,6 +61,6 @@ impl Playback {
 
         stream.play()?;
 
-        Ok((Self { _stream: stream }, timbre))
+        Ok((Self { _stream: stream }, performance))
     }
 }
