@@ -122,6 +122,11 @@ impl EmotionField {
         });
     }
 
+    pub fn arrival_progress(&self) -> Option<f32> {
+        self.arrival
+            .map(|(_, elapsed)| (elapsed / 2.4).clamp(0.0, 1.0))
+    }
+
     /// Visual movement is independent of the opening's musical destination.
     pub fn appearance(&self) -> (Vec2, f32) {
         if let Some((previous, elapsed)) = self.arrival {

@@ -9,7 +9,7 @@ use bevy::{
     window::PrimaryWindow,
 };
 use lacuna_lib::performance::{
-    field::{MOODS, anchor},
+    field::{MOODS, anchor, weights},
     gesture::{Gesture, recognize},
 };
 
@@ -19,7 +19,7 @@ use crate::{
     scope,
 };
 
-use super::label;
+use super::{instructions, label};
 
 mod lifeform;
 
@@ -52,7 +52,7 @@ struct Geometry {
 impl Geometry {
     fn new(window: &Window) -> Self {
         let size = Vec2::new(window.width(), window.height());
-        let bottom = scope::height(window);
+        let bottom = scope::height(window) + instructions::HEIGHT;
         let available = (size.y - TOP - bottom).max(0.0);
 
         Self {
@@ -100,7 +100,7 @@ pub(super) fn spawn(parent: &mut ChildSpawnerCommands, font: &Handle<Font>) {
             Node {
                 position_type: PositionType::Absolute,
                 top: px(TOP),
-                bottom: px(160.0),
+                bottom: px(160.0 + instructions::HEIGHT),
                 width: percent(100),
                 ..default()
             },
@@ -210,7 +210,8 @@ fn update_grab(
 
 fn labels(
     window: Single<&Window, With<PrimaryWindow>>,
-    mut labels: Query<(&MoodLabel, &mut Node)>,
+    mut labels: Query<(&MoodLabel, &mut Node, &mut TextColor)>,
+    field: Res<FieldState>,
     mut surface: Single<&mut Node, (With<FieldSurface>, Without<MoodLabel>)>,
 ) {
     let geometry = Geometry::new(&window);
@@ -220,11 +221,21 @@ fn labels(
         surface.bottom = bottom;
     }
 
-    for (mood, mut node) in &mut labels {
+    let weights = weights(field.0.position());
+    for (mood, mut node, mut color) in &mut labels {
         let point = geometry.center + anchor(mood.0) * (geometry.radius + 27.0);
         // The monospaced 12px labels are about seven pixels wide per character.
         node.left = px(point.x - MOODS[mood.0].len() as f32 * 3.5);
         node.top = px(point.y - 8.0);
+
+        // Bring the active label toward its mood color while retaining readable contrast.
+        let [r, g, b] = lifeform::COLORS[mood.0];
+        let strength = weights[mood.0];
+        color.0 = Color::srgb(
+            0.72 + (r + 0.20 - 0.72) * strength,
+            0.67 + (g + 0.20 - 0.67) * strength,
+            0.78 + (b + 0.20 - 0.78) * strength,
+        );
     }
 }
 

@@ -10,7 +10,7 @@ use crate::{
 
 use super::Geometry;
 
-const COLORS: [[f32; 3]; 6] = [
+pub(super) const COLORS: [[f32; 3]; 6] = [
     [0.56, 0.57, 0.73],
     [0.61, 0.49, 0.65],
     [0.77, 0.56, 0.49],
@@ -52,24 +52,26 @@ pub(super) fn draw(
         (f32::from(field.0.wandering()) - animation.wander) * (1.0 - (-4.0 * dt).exp());
     animation.morph = performance.0.morph_strength();
 
-    guides(&mut gizmos, geometry);
+    let weights = weights(field.0.position());
+    guides(&mut gizmos, geometry, weights);
     orbit(&mut gizmos, geometry, t, animation.wander);
     rebirth_trail(&mut gizmos, geometry, &field.0);
 
     let (position, opacity) = field.0.appearance();
     let origin = geometry.point(position);
     let target = geometry.point(field.0.target());
-    gizmos.line_2d(
-        geometry.world(origin),
-        geometry.world(target),
-        Color::srgba(0.73, 0.65, 0.85, 0.30),
-    );
+    if field.0.arrival_progress().is_none() {
+        gizmos.line_2d(
+            geometry.world(origin),
+            geometry.world(target),
+            Color::srgba(0.73, 0.65, 0.85, 0.30),
+        );
+    }
     gizmos
         .circle_2d(geometry.world(target), 9.0, super::super::INK)
         .resolution(24);
     gizmos.circle_2d(geometry.world(target), 3.0, super::super::INK);
 
-    let weights = weights(field.0.position());
     let tint: [f32; 3] = std::array::from_fn(|channel| {
         COLORS
             .iter()
@@ -78,22 +80,57 @@ pub(super) fn draw(
             .sum()
     });
     contours(&mut gizmos, geometry, origin, tint, t, &animation, opacity);
+    if let Some(progress) = field.0.arrival_progress() {
+        arrival_glow(&mut gizmos, geometry, origin, tint, progress);
+    }
 }
 
-fn guides(gizmos: &mut Gizmos, geometry: Geometry) {
+fn guides(gizmos: &mut Gizmos, geometry: Geometry, weights: [f32; 6]) {
     let center = geometry.world(geometry.center);
-    let guide = Color::srgba(0.48, 0.40, 0.57, 0.28);
 
     for ratio in [0.25, 0.5, 0.75, 1.0] {
         gizmos
-            .circle_2d(center, geometry.radius * ratio, guide)
+            .circle_2d(
+                center,
+                geometry.radius * ratio,
+                Color::srgba(0.48, 0.40, 0.57, 0.12 + ratio * 0.14),
+            )
             .resolution(128);
     }
 
     for (index, [r, g, b]) in COLORS.into_iter().enumerate() {
         let point = geometry.world(geometry.point(anchor(index)));
-        gizmos.line_2d(center, point, guide);
+        let strength = weights[index];
+        gizmos.line_2d(center, point, Color::srgba(r, g, b, 0.15 + strength * 0.18));
         gizmos.circle_2d(point, 3.0, Color::srgb(r, g, b));
+        gizmos
+            .circle_2d(
+                point,
+                5.0 + strength * 4.0,
+                Color::srgba(r, g, b, strength * 0.28),
+            )
+            .resolution(32);
+    }
+}
+
+fn arrival_glow(
+    gizmos: &mut Gizmos,
+    geometry: Geometry,
+    origin: Vec2,
+    tint: [f32; 3],
+    progress: f32,
+) {
+    // Three expanding rings mark the teleport while the lifeform keeps its audio-driven size.
+    let glow = (PI * progress).sin();
+    for ring in 0..3 {
+        let phase = (progress + ring as f32 / 3.0).fract();
+        gizmos
+            .circle_2d(
+                geometry.world(origin),
+                geometry.radius * (0.08 + phase * 0.32),
+                Color::srgba(tint[0], tint[1], tint[2], glow * (1.0 - phase) * 0.28),
+            )
+            .resolution(96);
     }
 }
 
