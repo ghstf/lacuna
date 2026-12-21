@@ -22,7 +22,7 @@ fn output_is_bounded_and_mute_reaches_trace() {
 
     assert!(frames.iter().all(|frame| *frame == [0.0; 2]));
 
-    controls.set_note(30, true);
+    controls.set_bass_follow_enabled(true);
     engine.render(&controls, &mut frames);
 
     let mut peak = 0.0_f32;
@@ -49,7 +49,7 @@ fn volume_and_mute_are_independent() {
     let mut frames = [[0.0; 2]; 4096];
 
     controls.set_volume(0.0);
-    controls.set_note(30, true);
+    controls.set_bass_follow_enabled(true);
     engine.render(&controls, &mut frames);
 
     assert!(frames.iter().all(|frame| *frame == [0.0; 2]));
@@ -111,8 +111,8 @@ fn published_timbre_changes_held_bass_without_retriggering() {
     let mut changed_frames = [[0.0; 2]; 8192];
     let mut steady_frames = [[0.0; 2]; 8192];
 
-    controls.set_note(30, true);
-    steady_controls.set_note(30, true);
+    controls.set_bass_follow_enabled(true);
+    steady_controls.set_bass_follow_enabled(true);
     changing.render(&controls, &mut changed_frames);
     steady.render(&steady_controls, &mut steady_frames);
     assert_eq!(changed_frames, steady_frames);

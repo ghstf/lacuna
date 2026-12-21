@@ -1,5 +1,7 @@
 use serde::Deserialize;
 
+use super::validation::normalized;
+
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct FamilyRange {
@@ -9,15 +11,7 @@ pub(crate) struct FamilyRange {
 
 impl FamilyRange {
     fn validate(self, path: &str) -> Result<(), String> {
-        for (name, value) in [("center", self.center), ("radius", self.radius)] {
-            if !(0.0..=1.0).contains(&value) {
-                return Err(format!(
-                    "{path}.{name}: expected a finite value between 0 and 1"
-                ));
-            }
-        }
-
-        Ok(())
+        normalized(path, &[("center", self.center), ("radius", self.radius)])
     }
 }
 

@@ -1,0 +1,83 @@
+use crate::{config::MusicConfig, notes::NoteMessage, performance::sound::SoundTargets};
+
+use super::{
+    bass::BassFollower,
+    clock::{Clock, ClockFrame},
+    harmony::{Chord, Harmony, Key},
+};
+
+pub(crate) enum PadChange {
+    Release,
+    Play(Chord),
+}
+
+pub(crate) struct MusicalFrame {
+    pub(crate) clock: ClockFrame,
+    pub(crate) pad: Option<PadChange>,
+    pub(crate) bass: Option<NoteMessage>,
+}
+
+/// Owns sample-timed harmony and articulation; voices receive their events from the engine.
+pub(crate) struct Ensemble {
+    clock: Clock,
+    harmony: Harmony,
+    bass: BassFollower,
+    pad_playing: bool,
+}
+
+impl Ensemble {
+    pub(crate) fn new(sample_rate: u32, config: &MusicConfig, seed: u64) -> Self {
+        // Separate streams keep session key selection independent of chord generation.
+        let key = Key::select(&config.scales, seed ^ 0x6b65_7900);
+
+        Self {
+            clock: Clock::new(sample_rate, config.tempo),
+            harmony: Harmony::new(key, config.register, seed ^ 0x6861_726d, config.harmony),
+            bass: BassFollower::new(sample_rate),
+            pad_playing: false,
+        }
+    }
+
+    pub(crate) fn bars(&self) -> f64 {
+        self.clock.bars()
+    }
+
+    pub(crate) fn tick(
+        &mut self,
+        targets: &SoundTargets,
+        pad_enabled: bool,
+        bass_enabled: bool,
+    ) -> MusicalFrame {
+        let clock = self.clock.tick();
+        let changed = self
+            .harmony
+            .tick(clock, targets.harmony, targets.harmony_weights);
+
+        if let Some(chord) = changed {
+            self.bass.set_chord(chord);
+        }
+
+        let pad = if self.pad_playing != pad_enabled || (pad_enabled && changed.is_some()) {
+            self.pad_playing = pad_enabled;
+
+            if pad_enabled {
+                self.harmony
+                    .current()
+                    .map(PadChange::Play)
+                    .or(Some(PadChange::Release))
+            } else {
+                Some(PadChange::Release)
+            }
+        } else {
+            None
+        };
+
+        let bass = if bass_enabled {
+            self.bass.tick(targets.bass_activity)
+        } else {
+            self.bass.stop()
+        };
+
+        MusicalFrame { clock, pad, bass }
+    }
+}

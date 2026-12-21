@@ -1,6 +1,9 @@
-use std::f32::consts::TAU;
-
 use serde::Deserialize;
+
+use crate::dsp::{
+    filter::{OnePole, low_pass_coefficient},
+    smoothing::{approach, sample_coefficient},
+};
 
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -50,14 +53,14 @@ pub(super) struct Distortion {
     parameters: DistortionParameters,
     target_drive: f32,
     smoothing: f32,
-    clean: [f32; 2],
-    low: f32,
-    mid: f32,
-    dirty_low: f32,
-    dirty_upper: f32,
+    clean: [OnePole; 2],
+    low: OnePole,
+    mid: OnePole,
+    dirty_low: OnePole,
+    dirty_upper: OnePole,
     previous: f32,
-    anti_alias: [f32; 2],
-    dc: f32,
+    anti_alias: [OnePole; 2],
+    dc: OnePole,
 }
 
 impl Distortion {
@@ -67,15 +70,15 @@ impl Distortion {
             parameters,
             target_drive: parameters.drive,
             // The original distortion smooths controls over a 12 ms time constant.
-            smoothing: 1.0 - (-1.0 / (sample_rate as f32 * 0.012)).exp(),
-            clean: [0.0; 2],
-            low: 0.0,
-            mid: 0.0,
-            dirty_low: 0.0,
-            dirty_upper: 0.0,
+            smoothing: sample_coefficient(sample_rate as f32, 0.012),
+            clean: [OnePole::default(); 2],
+            low: OnePole::default(),
+            mid: OnePole::default(),
+            dirty_low: OnePole::default(),
+            dirty_upper: OnePole::default(),
             previous: 0.0,
-            anti_alias: [0.0; 2],
-            dc: 0.0,
+            anti_alias: [OnePole::default(); 2],
+            dc: OnePole::default(),
         }
     }
 
@@ -84,7 +87,11 @@ impl Distortion {
     }
 
     pub(super) fn sample(&mut self, input: f32) -> f32 {
-        self.parameters.drive += (self.target_drive - self.parameters.drive) * self.smoothing;
+        approach(
+            &mut self.parameters.drive,
+            self.target_drive,
+            self.smoothing,
+        );
 
         let p = self.parameters;
 
@@ -93,20 +100,20 @@ impl Distortion {
         }
 
         // Exponential one-pole coefficient from a cutoff in Hz.
-        let alpha = |hz: f32| 1.0 - (-TAU * hz / self.rate).exp();
+        let alpha = |hz: f32| low_pass_coefficient(self.rate, hz);
 
         // Two low-pass poles preserve an independent clean bass signal.
         // The cutoff spans 150 Hz to 10 kHz on an exponential scale.
         let clean_alpha = alpha(150.0 * (p.clean_pass * 4.199705).exp());
 
-        self.clean[0] += (input - self.clean[0]) * clean_alpha;
-        self.clean[1] += (self.clean[0] - self.clean[1]) * clean_alpha;
+        let clean = self.clean[0].process(input, clean_alpha);
+        let clean = self.clean[1].process(clean, clean_alpha);
 
         // Boost the 120–1800 Hz band before clipping to tighten the dirty low end.
-        self.low += (input - self.low) * alpha(120.0);
-        self.mid += (input - self.mid) * alpha(1800.0);
+        let low = self.low.process(input, alpha(120.0));
+        let mid = self.mid.process(input, alpha(1800.0));
 
-        let pre = input * 0.65 + (self.mid - self.low) * 2.0;
+        let pre = input * 0.65 + (mid - low) * 2.0;
 
         // Squared drive gives finer control at low gain (1–91×).
         // Headroom sets the clip threshold from 0.65 to 1.75.
@@ -116,7 +123,7 @@ impl Distortion {
         // Clip four interpolated subsamples, with a two-pole low-pass at the
         // oversampled rate to reduce aliasing before returning to base rate.
         let anti_alias_alpha =
-            1.0 - (-TAU * 7000.0_f32.min(self.rate * 0.3) / (self.rate * 4.0)).exp();
+            low_pass_coefficient(self.rate * 4.0, 7000.0_f32.min(self.rate * 0.3));
 
         for step in 1..=4 {
             let upsampled = self.previous + (pre - self.previous) * step as f32 / 4.0;
@@ -128,29 +135,28 @@ impl Distortion {
             // Increasing drive blends up to 45% hard clipping into the soft curve.
             let clipped = (soft + (hard - soft) * p.drive * 0.45) * headroom;
 
-            self.anti_alias[0] += (clipped - self.anti_alias[0]) * anti_alias_alpha;
-            self.anti_alias[1] += (self.anti_alias[0] - self.anti_alias[1]) * anti_alias_alpha;
+            let filtered = self.anti_alias[0].process(clipped, anti_alias_alpha);
+            self.anti_alias[1].process(filtered, anti_alias_alpha);
         }
 
         self.previous = pre;
 
         // Split the dirty signal into complementary bands. Both EQ controls
         // span −18 to +18 dB, leaving the signal transparent at 0.5.
-        let dirty = self.anti_alias[1];
-        self.dirty_low += (dirty - self.dirty_low) * alpha(180.0);
-        self.dirty_upper += (dirty - self.dirty_upper) * alpha(3000.0);
+        let dirty = self.anti_alias[1].value();
+        let dirty_low = self.dirty_low.process(dirty, alpha(180.0));
+        let dirty_upper = self.dirty_upper.process(dirty, alpha(3000.0));
 
         let low_gain = 10.0_f32.powf((p.low - 0.5) * 36.0 / 20.0);
         let high_gain = 10.0_f32.powf((p.high - 0.5) * 36.0 / 20.0);
 
-        let dirty = dirty
-            + self.dirty_low * (low_gain - 1.0)
-            + (dirty - self.dirty_upper) * (high_gain - 1.0);
+        let dirty =
+            dirty + dirty_low * (low_gain - 1.0) + (dirty - dirty_upper) * (high_gain - 1.0);
 
         // Mix independently, leave headroom for the master, and remove DC at 8 Hz.
-        let wet = (dirty * p.dirty + self.clean[1] * p.direct) * 0.7;
-        self.dc += (wet - self.dc) * alpha(8.0);
+        let wet = (dirty * p.dirty + clean * p.direct) * 0.7;
+        let dc = self.dc.process(wet, alpha(8.0));
 
-        (wet - self.dc).clamp(-0.98, 0.98)
+        (wet - dc).clamp(-0.98, 0.98)
     }
 }

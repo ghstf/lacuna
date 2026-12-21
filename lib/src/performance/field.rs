@@ -2,7 +2,7 @@ use std::f32::consts::{FRAC_PI_2, TAU};
 
 use glam::Vec2;
 
-use crate::config::EmotionConfig;
+use crate::{config::EmotionConfig, dsp::smoothing::coefficient};
 
 use super::wander::Wander;
 
@@ -97,7 +97,7 @@ impl EmotionField {
         }
 
         // Sound trails the target independently of the wandering journey.
-        let amount = 1.0 - (-seconds / self.follow_seconds).exp();
+        let amount = coefficient(seconds, self.follow_seconds);
         self.position = self.position.lerp(self.target, amount);
     }
 }

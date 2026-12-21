@@ -2,25 +2,46 @@ use rand::{RngExt, SeedableRng, rngs::SmallRng};
 
 use crate::{
     config::{BassMood, Config, Mood, PadMood, PercussionMood},
+    dsp::smoothing::{approach, coefficient},
     music::harmony::HarmonyParameters,
     voices::{bass::timbre::BassTimbre, pad::PadParameters, percussion::PercussionParameters},
 };
 
 use super::field::{EmotionField, weights};
 
-/// One coherent parameter snapshot for both voices and their mix gains.
+/// Post-voice gain targets, kept explicit as the ensemble grows.
+#[derive(Clone, Copy, Debug)]
+pub struct VoiceGains {
+    pub bass: f32,
+    pub percussion: f32,
+    pub pad: f32,
+}
+
+impl VoiceGains {
+    pub(crate) const UNITY: Self = Self {
+        bass: 1.0,
+        percussion: 1.0,
+        pad: 1.0,
+    };
+
+    pub(crate) fn approach(&mut self, target: Self, coefficient: f32) {
+        approach(&mut self.bass, target.bass, coefficient);
+        approach(&mut self.percussion, target.percussion, coefficient);
+        approach(&mut self.pad, target.pad, coefficient);
+    }
+}
+
+/// One coherent parameter snapshot for all voices and their mix gains.
 #[derive(Clone, Copy)]
 pub struct SoundTargets {
     pub bass: BassTimbre,
     pub bass_motion: f32,
     pub percussion: PercussionParameters,
     pub pad: PadParameters,
-    pub pad_gain: f32,
     pub bass_activity: f32,
     pub harmony: HarmonyParameters,
     pub harmony_weights: [f32; 6],
-    pub bass_gain: f32,
-    pub percussion_gain: f32,
+    pub gains: VoiceGains,
 }
 
 impl SoundTargets {
@@ -30,12 +51,10 @@ impl SoundTargets {
             bass_motion: config.bass.parameters.motion,
             percussion: config.percussion,
             pad: config.pad,
-            pad_gain: 1.0,
             bass_activity: 0.0,
             harmony: config.music.harmony,
             harmony_weights: [1.0 / 6.0; 6],
-            bass_gain: 1.0,
-            percussion_gain: 1.0,
+            gains: VoiceGains::UNITY,
         }
     }
 }
@@ -48,7 +67,7 @@ pub struct EmotionSound {
     selected: Option<usize>,
     random: SmallRng,
     bloom_phase: f32,
-    gains: [f32; 3],
+    gains: VoiceGains,
     harmony_weights: [f32; 6],
 }
 
@@ -67,7 +86,11 @@ impl EmotionSound {
             selected: None,
             random,
             bloom_phase: 0.0,
-            gains: [initial.bass.gain, initial.percussion.gain, initial.pad.gain],
+            gains: VoiceGains {
+                bass: initial.bass.gain,
+                percussion: initial.percussion.gain,
+                pad: initial.pad.gain,
+            },
             harmony_weights: [1.0 / 6.0; 6],
         }
     }
@@ -89,7 +112,7 @@ impl EmotionSound {
             self.selected = Some(dominant);
         }
 
-        let variation_amount = 1.0 - (-seconds / 2.0).exp();
+        let variation_amount = coefficient(seconds, 2.0);
         for (current, target) in self.current.iter_mut().zip(self.target) {
             *current = interpolate(*current, target, variation_amount);
         }
@@ -98,26 +121,24 @@ impl EmotionSound {
         let mood = blend(self.current, sounding);
 
         // Harmony follows the sounding position more slowly than timbre.
-        let harmony_amount = 1.0 - (-seconds / 12.0).exp();
+        let harmony_amount = coefficient(seconds, 12.0);
 
         for (weight, target) in self.harmony_weights.iter_mut().zip(sounding) {
-            *weight += (target - *weight) * harmony_amount;
+            approach(weight, target, harmony_amount);
         }
 
         // A fully held Bloom breathes over 30 bars; other moods slow its phase.
         self.bloom_phase = (self.bloom_phase + bars * target_weights[3] / 30.0).rem_euclid(1.0);
         let swell = 0.5 - 0.5 * (std::f32::consts::TAU * self.bloom_phase).cos();
         let bloom = self.current[3];
-        let gain_targets = [
-            mood.bass.gain - bloom.bass.gain * sounding[3] * 0.22 * (1.0 - swell),
-            mood.percussion.gain - bloom.percussion.gain * sounding[3] * 0.40 * (1.0 - swell),
-            mood.pad.gain - bloom.pad.gain * sounding[3] * 0.30 * (1.0 - swell),
-        ];
-        let gain_amount = 1.0 - (-seconds / 1.2).exp();
+        let gain_targets = VoiceGains {
+            bass: mood.bass.gain - bloom.bass.gain * sounding[3] * 0.22 * (1.0 - swell),
+            percussion: mood.percussion.gain
+                - bloom.percussion.gain * sounding[3] * 0.40 * (1.0 - swell),
+            pad: mood.pad.gain - bloom.pad.gain * sounding[3] * 0.30 * (1.0 - swell),
+        };
 
-        for (gain, target) in self.gains.iter_mut().zip(gain_targets) {
-            *gain += (target - *gain) * gain_amount;
-        }
+        self.gains.approach(gain_targets, coefficient(seconds, 1.2));
 
         let b = mood.bass;
         let p = mood.percussion;
@@ -147,12 +168,10 @@ impl EmotionSound {
                 timbre: mood.pad.parameters,
                 ..self.defaults.pad
             },
-            pad_gain: self.gains[2],
             bass_activity: b.activity,
             harmony: mood.harmony,
             harmony_weights: self.harmony_weights,
-            bass_gain: self.gains[0],
-            percussion_gain: self.gains[1],
+            gains: self.gains,
         }
     }
 }

@@ -2,7 +2,14 @@ use std::f32::consts::TAU;
 
 use rand::{RngExt, SeedableRng, rngs::SmallRng};
 
-use crate::{dsp::delay::Delay, notes::NoteMessage};
+use crate::{
+    dsp::{
+        delay::Delay,
+        filter::{OnePole, low_pass_coefficient},
+        smoothing::sample_coefficient,
+    },
+    notes::NoteMessage,
+};
 
 mod parameters;
 mod reverb;
@@ -21,13 +28,13 @@ pub struct Pad {
     smoothing: f32,
     phase: f32,
     noise: SmallRng,
-    breath: f32,
-    air: f32,
+    breath: OnePole,
+    air: OnePole,
     breath_alpha: f32,
     air_alpha: f32,
     chorus: [Delay; 2],
-    low: [f32; 2],
-    low_cut: [f32; 2],
+    low: [OnePole; 2],
+    low_cut: [OnePole; 2],
 }
 
 impl Pad {
@@ -41,18 +48,18 @@ impl Pad {
             current: parameters,
             target: parameters,
             // Smooth timbre changes over 12 ms.
-            smoothing: 1.0 - (-1.0 / (rate * 0.012)).exp(),
+            smoothing: sample_coefficient(rate, 0.012),
             phase: 0.0,
             noise: SmallRng::seed_from_u64(seed),
-            breath: 0.0,
-            air: 0.0,
+            breath: OnePole::default(),
+            air: OnePole::default(),
             // Band-shaped breath occupies roughly 300–4500 Hz.
-            breath_alpha: 1.0 - (-TAU * 300.0 / rate).exp(),
-            air_alpha: 1.0 - (-TAU * 4500.0 / rate).exp(),
+            breath_alpha: low_pass_coefficient(rate, 300.0),
+            air_alpha: low_pass_coefficient(rate, 4500.0),
             // Reserve 35 ms per channel for the modulated halo.
             chorus: std::array::from_fn(|_| Delay::new((rate * 0.035).ceil() as usize + 2)),
-            low: [0.0; 2],
-            low_cut: [0.0; 2],
+            low: [OnePole::default(); 2],
+            low_cut: [OnePole::default(); 2],
         }
     }
 
@@ -81,17 +88,16 @@ impl Pad {
         let (mut dry, activity) = self.voices.sample(&p, self.phase, 1.0);
 
         let noise = self.noise.random_range(-1.0..1.0);
-        self.breath += (noise - self.breath) * self.breath_alpha;
-        self.air += (noise - self.air) * self.air_alpha;
-        let air = (self.air - self.breath) * p.breath * 0.05 * activity;
+        let breath = self.breath.process(noise, self.breath_alpha);
+        let air = self.air.process(noise, self.air_alpha);
+        let air = (air - breath) * p.breath * 0.05 * activity;
 
         // Shadow darkens the upper harmonics; erosion adds soft saturation.
         let cutoff = 240.0 + p.color * p.color * 12_000.0 / (1.0 + p.shadow * 3.0);
-        let alpha = 1.0 - (-TAU * cutoff.min(self.rate * 0.3) / self.rate).exp();
+        let alpha = low_pass_coefficient(self.rate, cutoff.min(self.rate * 0.3));
 
         for (channel, sample) in dry.iter_mut().enumerate() {
-            self.low[channel] += (*sample + air - self.low[channel]) * alpha;
-            let clean = self.low[channel];
+            let clean = self.low[channel].process(*sample + air, alpha);
             *sample = clean
                 + ((clean * (1.0 + p.erosion * 4.0)).tanh() / (1.0 + p.erosion * 1.8) - clean)
                     * p.erosion;
@@ -122,12 +128,12 @@ impl Pad {
 
         // Smooth high-pass estimate with a 20–700 Hz cutoff, bypassed at zero.
         let cut = 20.0 * 35.0_f32.powf(self.current.low_cut);
-        let cut_alpha = 1.0 - (-TAU * cut.min(self.rate * 0.3) / self.rate).exp();
+        let cut_alpha = low_pass_coefficient(self.rate, cut.min(self.rate * 0.3));
 
         std::array::from_fn(|channel| {
             let widened = mid + (combined[channel] - mid) * p.width;
-            self.low_cut[channel] += (widened - self.low_cut[channel]) * cut_alpha;
-            let shaped = widened - self.low_cut[channel] * (self.current.low_cut * 100.0).min(1.0);
+            let low = self.low_cut[channel].process(widened, cut_alpha);
+            let shaped = widened - low * (self.current.low_cut * 100.0).min(1.0);
             let magnitude = shaped.abs();
 
             // Soft ceiling retains small signals, approaching 0.88 at high amplitude.

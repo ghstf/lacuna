@@ -2,7 +2,7 @@ use crate::notes::NoteMessage;
 
 use super::harmony::Chord;
 
-// Keep the generated voice identity outside the 128 MIDI audition identities.
+// A stable identity lets chord changes retune the sounding bass note.
 const ID: u16 = 128;
 
 /// Independent eight-cell articulation, following the current chord even during rests.
@@ -12,6 +12,7 @@ pub struct BassFollower {
     remaining: u32,
     gate: u32,
     sounding: Option<u8>,
+    pitch: Option<u8>,
     pulsing: bool,
     velocity: f32,
 }
@@ -24,17 +25,21 @@ impl BassFollower {
             remaining: 0,
             gate: 0,
             sounding: None,
+            pitch: None,
             pulsing: false,
             velocity: 0.78,
         }
     }
 
-    pub fn tick(&mut self, chord: Option<Chord>, activity: f32) -> Option<NoteMessage> {
-        let Some(chord) = chord else {
+    pub fn set_chord(&mut self, chord: Chord) {
+        self.pitch = Some(bass_pitch(chord));
+    }
+
+    pub fn tick(&mut self, activity: f32) -> Option<NoteMessage> {
+        let Some(pitch) = self.pitch else {
             return self.stop();
         };
 
-        let pitch = bass_pitch(chord);
         let pulsing = activity > 0.0001;
 
         if self.pulsing != pulsing {

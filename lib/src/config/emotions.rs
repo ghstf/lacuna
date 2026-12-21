@@ -1,5 +1,7 @@
 use serde::Deserialize;
 
+use super::validation::normalized;
+
 use crate::{music::harmony::HarmonyParameters, voices::pad::PadTimbre};
 
 #[derive(Clone, Copy, Debug, Deserialize)]
@@ -114,13 +116,7 @@ impl EmotionConfig {
                 ("pad.parameters", &mood.pad.parameters.continuous()[..]),
                 ("pad", &[("gain", mood.pad.gain)][..]),
             ] {
-                for (parameter, value) in values {
-                    if !(0.0..=1.0).contains(value) {
-                        return Err(format!(
-                            "emotions.{name}.{voice}.{parameter}: expected a finite value between 0 and 1"
-                        ));
-                    }
-                }
+                normalized(&format!("emotions.{name}.{voice}"), values)?;
             }
         }
 

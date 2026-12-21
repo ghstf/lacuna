@@ -2,7 +2,13 @@ use std::f32::consts::{PI, TAU};
 
 use rand::{RngExt, SeedableRng, rngs::SmallRng};
 
-use crate::music::rhythm::{LANES, Strike};
+use crate::{
+    dsp::{
+        filter::low_pass_coefficient,
+        smoothing::{approach, sample_coefficient},
+    },
+    music::rhythm::{LANES, Strike},
+};
 
 #[derive(Clone, Copy, Default)]
 struct Voice {
@@ -41,13 +47,13 @@ impl Voices {
             decay: [0.0; LANES],
             target_decay: [0.0; LANES],
             // Smooth decay changes over 12 ms and soften attacks over 0.4 ms.
-            smoothing: 1.0 - (-1.0 / (rate * 0.012)).exp(),
-            attack: 1.0 - (-1.0 / (rate * 0.0004)).exp(),
+            smoothing: sample_coefficient(rate, 0.012),
+            attack: sample_coefficient(rate, 0.0004),
             // Separate high-frequency noise; fade a stolen voice over 1.5 ms.
-            noise_cut: 1.0 - (-TAU * 1400.0 / rate).exp(),
+            noise_cut: low_pass_coefficient(rate, 1400.0),
             steal_fade: (-1.0 / (rate * 0.0015)).exp(),
             // Metal scrape has a slower 3 ms onset.
-            scrape_attack: 1.0 - (-1.0 / (rate * 0.003)).exp(),
+            scrape_attack: sample_coefficient(rate, 0.003),
         };
         voices.configure(decay);
         voices.decay = voices.target_decay;
@@ -89,7 +95,11 @@ impl Voices {
         let mut mix = [0.0; 2];
 
         for lane in 0..LANES {
-            self.decay[lane] += (self.target_decay[lane] - self.decay[lane]) * self.smoothing;
+            approach(
+                &mut self.decay[lane],
+                self.target_decay[lane],
+                self.smoothing,
+            );
 
             for voice in &mut self.voices[lane] {
                 if voice.envelope < 0.00001 {
@@ -97,7 +107,7 @@ impl Voices {
                 }
 
                 let noise = self.noise.random::<f32>() * 2.0 - 1.0;
-                voice.noise_low += (noise - voice.noise_low) * self.noise_cut;
+                approach(&mut voice.noise_low, noise, self.noise_cut);
                 let high = noise - voice.noise_low;
                 // Kick pitch falls as its envelope decays; the metal and tick
                 // lanes use fixed inharmonic frequencies with per-hit color.
@@ -158,7 +168,7 @@ impl Voices {
                 } else {
                     self.attack
                 };
-                voice.attack += (1.0 - voice.attack) * attack;
+                approach(&mut voice.attack, 1.0, attack);
             }
         }
 

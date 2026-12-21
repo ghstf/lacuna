@@ -12,6 +12,9 @@ use crate::{
 
 mod emotions;
 mod families;
+mod validation;
+
+use validation::normalized;
 
 pub use emotions::{BassMood, EmotionConfig, Mood, PadMood, PercussionMood};
 
@@ -59,45 +62,22 @@ impl Config {
             ));
         }
 
-        for (name, value) in definition.bass.parameters.continuous() {
-            if !(0.0..=1.0).contains(&value) {
-                return Err(format!(
-                    "bass.parameters.{name}: expected a finite value between 0 and 1"
-                ));
-            }
-        }
-
-        for (name, value) in definition.bass.distortion.continuous() {
-            if !(0.0..=1.0).contains(&value) {
-                return Err(format!(
-                    "bass.distortion.{name}: expected a finite value between 0 and 1"
-                ));
-            }
-        }
+        normalized("bass.parameters", &definition.bass.parameters.continuous())?;
+        normalized("bass.distortion", &definition.bass.distortion.continuous())?;
 
         if !(40.0..=240.0).contains(&definition.music.tempo) {
             return Err("music.tempo: expected a finite tempo between 40 and 240 BPM".into());
         }
 
-        for (name, value) in definition.percussion.continuous() {
-            if !(0.0..=1.0).contains(&value) {
-                return Err(format!(
-                    "percussion.{name}: expected a finite value between 0 and 1"
-                ));
-            }
-        }
-
-        for (name, value) in [
-            ("squash", definition.master.squash),
-            ("tone", definition.master.tone),
-            ("duck", definition.master.duck),
-        ] {
-            if !(0.0..=1.0).contains(&value) {
-                return Err(format!(
-                    "master.{name}: expected a finite value between 0 and 1"
-                ));
-            }
-        }
+        normalized("percussion", &definition.percussion.continuous())?;
+        normalized(
+            "master",
+            &[
+                ("squash", definition.master.squash),
+                ("tone", definition.master.tone),
+                ("duck", definition.master.duck),
+            ],
+        )?;
 
         let duration = definition.bass.transition_bars;
 
@@ -111,25 +91,15 @@ impl Config {
         if definition.music.register > 3 {
             return Err("music.register: expected a register between 0 and 3".into());
         }
-        for (prefix, values) in [
-            ("music.harmony", &definition.music.harmony.continuous()[..]),
-            ("pad.timbre", &definition.pad.timbre.continuous()[..]),
-            (
-                "pad",
-                &[
-                    ("low_cut", definition.pad.low_cut),
-                    ("level", definition.pad.level),
-                ][..],
-            ),
-        ] {
-            for (name, value) in values {
-                if !(0.0..=1.0).contains(value) {
-                    return Err(format!(
-                        "{prefix}.{name}: expected a finite value between 0 and 1"
-                    ));
-                }
-            }
-        }
+        normalized("music.harmony", &definition.music.harmony.continuous())?;
+        normalized("pad.timbre", &definition.pad.timbre.continuous())?;
+        normalized(
+            "pad",
+            &[
+                ("low_cut", definition.pad.low_cut),
+                ("level", definition.pad.level),
+            ],
+        )?;
 
         definition.bass.families.validate()?;
         definition.emotions.validate()?;

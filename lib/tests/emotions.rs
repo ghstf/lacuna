@@ -72,9 +72,9 @@ fn sound_follows_lifeform_and_emotions_change_both_voices() {
 
     assert!(panic.bass.drive > void.bass.drive + 0.2);
     assert!(panic.percussion.corrosion > void.percussion.corrosion + 0.4);
-    assert!(panic.percussion_gain > 0.6);
-    assert!(void.percussion_gain < 0.001);
-    assert!(panic.bass_gain > void.bass_gain);
+    assert!(panic.gains.percussion > 0.6);
+    assert!(void.gains.percussion < 0.001);
+    assert!(panic.gains.bass > void.gains.bass);
 }
 
 #[test]

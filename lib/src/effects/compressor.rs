@@ -1,5 +1,10 @@
 use serde::Deserialize;
 
+use crate::dsp::{
+    filter::low_pass_coefficient,
+    smoothing::{approach, sample_coefficient},
+};
+
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CompressorParameters {
@@ -23,7 +28,7 @@ pub struct Compressor {
 impl Compressor {
     pub fn new(sample_rate: u32, parameters: CompressorParameters) -> Self {
         let rate = sample_rate as f32;
-        let coefficient = |seconds: f32| 1.0 - (-1.0 / (seconds * rate)).exp();
+        let coefficient = |seconds: f32| sample_coefficient(rate, seconds);
 
         Self {
             parameters,
@@ -35,7 +40,7 @@ impl Compressor {
             release: coefficient(0.115),
             duck_attack: coefficient(0.001),
             duck_release: coefficient(0.055),
-            crossover: 1.0 - (-std::f32::consts::TAU * 720.0 / rate).exp(),
+            crossover: low_pass_coefficient(rate, 720.0),
         }
     }
 
@@ -47,14 +52,14 @@ impl Compressor {
         } else {
             self.duck_release
         };
-        self.envelope += (key - self.envelope) * speed;
+        approach(&mut self.envelope, key, speed);
 
         // Full duck depth attenuates instruments by up to 6 dB at a full-scale key.
         let duck = 10.0_f32.powf(-6.0 * p.duck * self.envelope / 20.0);
         let tilt = (p.tone - 0.5) * 0.75;
         let eq: [f32; 2] = std::array::from_fn(|channel| {
             let sample = instruments[channel];
-            self.low[channel] += (sample - self.low[channel]) * self.crossover;
+            approach(&mut self.low[channel], sample, self.crossover);
             let high = sample - self.low[channel];
 
             self.low[channel] * (1.0 - tilt) + high * (1.0 + tilt)
@@ -76,7 +81,7 @@ impl Compressor {
         } else {
             self.release
         };
-        self.gain += (target - self.gain) * speed;
+        approach(&mut self.gain, target, speed);
         let makeup = 1.0 + p.squash * 1.25;
 
         // Duck after compression so the compressor doesn't compensate for the kick.

@@ -1,6 +1,9 @@
 use serde::Deserialize;
 
-use crate::music::{clock::ClockFrame, rhythm::Rhythm};
+use crate::{
+    dsp::smoothing::{approach, sample_coefficient},
+    music::{clock::ClockFrame, rhythm::Rhythm},
+};
 
 mod hits;
 
@@ -70,7 +73,7 @@ impl Percussion {
             parameters,
             target: parameters,
             // Twelve-millisecond control and audition gain smoothing.
-            smoothing: 1.0 - (-1.0 / (rate * 0.012)).exp(),
+            smoothing: sample_coefficient(rate, 0.012),
             gate: 0.0,
             dc: [0.0; 2],
             dc_step: 30.0 / rate,
@@ -95,8 +98,7 @@ impl Percussion {
     }
 
     pub fn sample(&mut self, clock: ClockFrame, enabled: bool) -> ([f32; 2], f32) {
-        let step =
-            |current: &mut f32, target: f32| *current += (target - *current) * self.smoothing;
+        let step = |current: &mut f32, target: f32| approach(current, target, self.smoothing);
         step(&mut self.parameters.density, self.target.density);
         step(&mut self.parameters.fracture, self.target.fracture);
         step(&mut self.parameters.evolve, self.target.evolve);
@@ -104,7 +106,7 @@ impl Percussion {
         step(&mut self.parameters.corrosion, self.target.corrosion);
         step(&mut self.parameters.level, self.target.level);
 
-        self.gate += (f32::from(enabled) - self.gate) * self.smoothing;
+        approach(&mut self.gate, f32::from(enabled), self.smoothing);
 
         let p = self.parameters;
         let strikes = self.rhythm.tick(clock, p.density, p.fracture, p.evolve);
@@ -119,7 +121,7 @@ impl Percussion {
 
         let sound = self.voices.sample(p.tone, p.corrosion);
         let frame = std::array::from_fn(|channel| {
-            self.dc[channel] += (sound[channel] - self.dc[channel]) * self.dc_step;
+            approach(&mut self.dc[channel], sound[channel], self.dc_step);
             let output = (sound[channel] - self.dc[channel]).tanh() * 0.88 * level;
 
             if output.abs() < 1e-12 { 0.0 } else { output }

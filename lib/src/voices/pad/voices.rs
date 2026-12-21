@@ -1,6 +1,12 @@
 use std::f32::consts::TAU;
 
-use crate::notes::NoteMessage;
+use crate::{
+    dsp::{
+        pitch::midi_to_hz,
+        smoothing::{approach, sample_coefficient},
+    },
+    notes::NoteMessage,
+};
 
 use super::PadTimbre;
 
@@ -41,7 +47,7 @@ impl Voices {
             target_attack: 0.0,
             target_release: 0.0,
             // Smooth attack and release coefficients over 12 ms.
-            smoothing: 1.0 - (-1.0 / (rate * 0.012)).exp(),
+            smoothing: sample_coefficient(rate, 0.012),
             energy: 0.0,
             // Fade the residual of a stolen voice over 1.5 ms.
             steal_fade: (-1.0 / (rate * 0.0015)).exp(),
@@ -95,8 +101,7 @@ impl Voices {
 
                 let voice = &mut self.voices[index];
                 voice.id = id;
-                // MIDI 69 is A4 at 440 Hz; twelve semitones double frequency.
-                voice.hz = 440.0 * 2.0_f32.powf((f32::from(note.min(127)) - 69.0) / 12.0);
+                voice.hz = midi_to_hz(f32::from(note.min(127)));
 
                 if !voice.active {
                     voice.pitch = voice.hz;
@@ -122,8 +127,8 @@ impl Voices {
     }
 
     pub(super) fn sample(&mut self, p: &PadTimbre, motion: f32, octave: f32) -> ([f32; 2], f32) {
-        self.attack += (self.target_attack - self.attack) * self.smoothing;
-        self.release += (self.target_release - self.release) * self.smoothing;
+        approach(&mut self.attack, self.target_attack, self.smoothing);
+        approach(&mut self.release, self.target_release, self.smoothing);
 
         let mut mix = [0.0; 2];
         let mut energy = 0.0;
@@ -134,7 +139,7 @@ impl Voices {
             }
 
             if voice.gate {
-                voice.envelope += (1.0 - voice.envelope) * self.attack;
+                approach(&mut voice.envelope, 1.0, self.attack);
             } else {
                 voice.envelope *= self.release;
             }
@@ -150,7 +155,7 @@ impl Voices {
 
             // Keep the fundamental below 12% of sample rate for its higher harmonics.
             let target = (voice.hz * octave).min(self.rate * 0.12);
-            voice.pitch += (target - voice.pitch) * self.smoothing;
+            approach(&mut voice.pitch, target, self.smoothing);
             let hz = voice.pitch * (1.0 + drift * p.drift * 0.007);
             let spread = 0.0006 + p.detune * p.detune * 0.018;
 
@@ -197,7 +202,7 @@ impl Voices {
         }
 
         // Smooth polyphony compensation to keep large chords at a similar level.
-        self.energy += (energy - self.energy) * self.smoothing;
+        approach(&mut self.energy, energy, self.smoothing);
         let compensate = (1.0 + self.energy * 0.5).sqrt().recip();
 
         (mix.map(|sample| sample * compensate), self.energy.min(1.0))

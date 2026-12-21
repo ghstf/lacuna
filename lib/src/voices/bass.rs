@@ -2,7 +2,13 @@ use std::f32::consts::{PI, TAU};
 
 use serde::Deserialize;
 
-use crate::notes::{HeldNote, HeldNotes, NoteMessage};
+use crate::{
+    dsp::{
+        pitch::midi_to_hz,
+        smoothing::{approach, sample_coefficient},
+    },
+    notes::{HeldNote, HeldNotes, NoteMessage},
+};
 
 pub mod distortion;
 pub mod timbre;
@@ -131,10 +137,9 @@ impl Bass {
         self.selected = self.held.lowest();
 
         if let Some(note) = self.selected {
-            // MIDI 69 is A4 at 440 Hz, with twelve semitones per octave.
             // Keep the main oscillator at least 18 Hz and well below Nyquist.
-            let semitones = f32::from(note.note) + self.parameters.octave.semitones() - 69.0;
-            self.target_hz = (440.0 * 2.0_f32.powf(semitones / 12.0)).clamp(18.0, self.rate * 0.08);
+            let pitch = f32::from(note.note) + self.parameters.octave.semitones();
+            self.target_hz = midi_to_hz(pitch).clamp(18.0, self.rate * 0.08);
         }
     }
 
@@ -150,9 +155,7 @@ impl Bass {
     fn smooth_timbre(&mut self) {
         // Per-sample control smoothing avoids abrupt changes at block boundaries
         // and has an approximately 10 ms response at 48 kHz.
-        let step = |current: &mut f32, target: f32| {
-            *current += (target - *current) * 0.002;
-        };
+        let step = |current: &mut f32, target: f32| approach(current, target, 0.002);
 
         step(&mut self.parameters.morph, self.target.morph);
         step(&mut self.parameters.warp, self.target.warp);
@@ -179,14 +182,20 @@ impl Bass {
         };
 
         // A one-pole exponential coefficient makes these time constants rate-independent.
-        self.envelope +=
-            (velocity - self.envelope) * (1.0 - (-1.0 / (self.rate * envelope_seconds)).exp());
+        approach(
+            &mut self.envelope,
+            velocity,
+            sample_coefficient(self.rate, envelope_seconds),
+        );
 
         if self.selected.is_some() {
             // Pitch follows the same exponential rule, with a 1–351 ms glide.
             let glide_seconds = 0.001 + p.glide * p.glide * 0.35;
-            self.hz +=
-                (self.target_hz - self.hz) * (1.0 - (-1.0 / (self.rate * glide_seconds)).exp());
+            approach(
+                &mut self.hz,
+                self.target_hz,
+                sample_coefficient(self.rate, glide_seconds),
+            );
         }
 
         // The slow LFO runs at 0.07–1.27 Hz and shifts the morph by at most
@@ -230,7 +239,7 @@ impl Bass {
         // Apply note amplitude, then subtract a slow DC estimate (about 50 ms).
         // Limit the synth to 95% of full-scale before its distortion stage.
         let sound = low * self.envelope;
-        self.dc += (sound - self.dc) * (20.0 / self.rate);
+        approach(&mut self.dc, sound, 20.0 / self.rate);
         let sample = ((sound - self.dc) * p.level).clamp(-0.95, 0.95);
 
         self.distortion.sample(sample)

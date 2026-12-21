@@ -108,19 +108,17 @@ fn bass_follows_sustained_chords_and_preserves_rests() {
         .tick(pulse(0), config.music.harmony, [1.0 / 6.0; 6])
         .unwrap();
     let mut follower = BassFollower::new(1000);
+    follower.set_chord(chord);
     assert!(
-        matches!(follower.tick(Some(chord), 0.0), Some(NoteMessage::On { note, .. }) if note == bass_pitch(chord))
+        matches!(follower.tick(0.0), Some(NoteMessage::On { note, .. }) if note == bass_pitch(chord))
     );
-    assert!(follower.tick(Some(chord), 0.0).is_none());
-    assert!(matches!(
-        follower.tick(None, 0.0),
-        Some(NoteMessage::Off { .. })
-    ));
+    assert!(follower.tick(0.0).is_none());
+    assert!(matches!(follower.stop(), Some(NoteMessage::Off { .. })));
 
     let mut on = 0;
     let mut off = 0;
     for _ in 0..4000 {
-        match follower.tick(Some(chord), 1.0) {
+        match follower.tick(1.0) {
             Some(NoteMessage::On { .. }) => on += 1,
             Some(NoteMessage::Off { .. }) => off += 1,
             _ => {}
