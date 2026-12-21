@@ -55,9 +55,9 @@ impl NoiseTimbre {
         let lerp = |from: f32, to: f32| from + (to - from) * amount;
 
         Self {
-            rate_a: lerp(self.rate_a, target.rate_a),
-            rate_b: lerp(self.rate_b, target.rate_b),
-            rate_c: lerp(self.rate_c, target.rate_c),
+            rate_a: target.rate_a,
+            rate_b: target.rate_b,
+            rate_c: target.rate_c,
             mix_a: lerp(self.mix_a, target.mix_a),
             mix_b: lerp(self.mix_b, target.mix_b),
             mix_c: lerp(self.mix_c, target.mix_c),

@@ -81,6 +81,7 @@ impl SoundState {
         targets.gains.pad *= gain;
         targets.gains.strings *= gain;
         targets.gains.noise *= gain;
+        targets.gains.bell *= gain;
     }
 }
 

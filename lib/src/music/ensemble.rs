@@ -2,6 +2,7 @@ use crate::{config::MusicConfig, notes::NoteMessage, performance::sound::SoundTa
 
 use super::{
     bass::BassFollower,
+    bell::{BellMelody, BellNote},
     clock::{Clock, ClockFrame},
     harmony::{Chord, Harmony, Key},
     riff::Riff,
@@ -17,6 +18,7 @@ pub(crate) struct MusicalFrame {
     pub(crate) pad: Option<PadChange>,
     pub(crate) bass: Option<NoteMessage>,
     pub(crate) strings: [Option<NoteMessage>; 2],
+    pub(crate) bell: Option<BellNote>,
 }
 
 /// Owns sample-timed harmony and articulation; voices receive their events from the engine.
@@ -25,6 +27,7 @@ pub(crate) struct Ensemble {
     harmony: Harmony,
     bass: BassFollower,
     riff: Riff,
+    bell: BellMelody,
     pad_playing: bool,
     revision: u32,
 }
@@ -39,6 +42,7 @@ impl Ensemble {
             harmony: Harmony::new(key, config.register, seed ^ 0x6861_726d, config.harmony),
             bass: BassFollower::new(sample_rate),
             riff: Riff::new(seed ^ 0x7269_6666),
+            bell: BellMelody::new(seed ^ 0x6265_6c6c),
             pad_playing: false,
             revision: 0,
         }
@@ -54,6 +58,7 @@ impl Ensemble {
             self.harmony.request_identity(identity, regenerate);
             if regenerate {
                 self.riff.regenerate();
+                self.bell.regenerate();
                 self.revision = targets.identity_revision;
             }
         }
@@ -65,6 +70,7 @@ impl Ensemble {
         pad_enabled: bool,
         bass_enabled: bool,
         strings_enabled: bool,
+        bell_enabled: bool,
     ) -> MusicalFrame {
         let clock = self.clock.tick();
         let changed = self
@@ -100,11 +106,23 @@ impl Ensemble {
             .riff
             .tick(clock, changed, targets.riff, strings_enabled);
 
+        let bell = self.bell.tick(
+            clock,
+            self.harmony.current(),
+            self.harmony.key(),
+            if bell_enabled {
+                targets.bell_activity
+            } else {
+                0.0
+            },
+        );
+
         MusicalFrame {
             clock,
             pad,
             bass,
             strings,
+            bell,
         }
     }
 }

@@ -1,4 +1,5 @@
 pub mod bass;
+pub mod bell;
 pub mod clock;
 pub(crate) mod ensemble;
 pub mod harmony;

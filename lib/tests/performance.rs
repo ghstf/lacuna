@@ -102,6 +102,10 @@ fn identity_rebirth_changes_every_family_and_morph_preserves_harmony() {
     );
     assert_eq!(midway.percussion.tone, retargeted.percussion.tone);
     assert_eq!(
+        midway.bell.parameters.timbre.hum,
+        retargeted.bell.parameters.timbre.hum
+    );
+    assert_eq!(
         midway.noise.parameters.timbre.texture,
         retargeted.noise.parameters.timbre.texture
     );

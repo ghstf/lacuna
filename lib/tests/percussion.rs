@@ -68,7 +68,20 @@ fn phrase_repeats_and_density_preserves_anchors() {
 
     let sparse = phrase(&mut clock, &mut rhythm, 0.0, 0.0);
     let dense = phrase(&mut clock, &mut rhythm, 1.0, 0.0);
-    assert_eq!(sparse.len(), 12);
+    assert_eq!(sparse.len(), 8);
+    for bar in 0..4 {
+        let start = bar * 16 * 128;
+        assert!(
+            sparse
+                .iter()
+                .any(|(frame, lane, _)| *frame == start && *lane == 0)
+        );
+        assert!(
+            sparse
+                .iter()
+                .any(|(frame, lane, _)| *frame == start + 8 * 128 && *lane == 1)
+        );
+    }
     assert!(dense.len() > first.len() && dense.len() < 180);
 
     for hit in &sparse {

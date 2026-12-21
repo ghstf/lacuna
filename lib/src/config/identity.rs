@@ -9,6 +9,7 @@ pub struct IdentityFamilies {
     pub(crate) pad: [PadFamily; 4],
     pub(crate) strings: [StringsFamily; 4],
     pub(crate) noise: [NoiseFamily; 4],
+    pub(crate) bell: [BellFamily; 4],
 }
 
 impl IdentityFamilies {
@@ -27,6 +28,10 @@ impl IdentityFamilies {
 
         for (index, family) in self.noise.into_iter().enumerate() {
             family.validate(&format!("identity.noise.{index}"))?;
+        }
+
+        for (index, family) in self.bell.into_iter().enumerate() {
+            family.validate(&format!("identity.bell.{index}"))?;
         }
 
         Ok(())
@@ -145,6 +150,26 @@ impl NoiseFamily {
         self.texture.validate(&format!("{path}.texture"))?;
         self.drive.validate(&format!("{path}.drive"))?;
         self.high_tone.validate(&format!("{path}.high_tone"))?;
+        self.reverb_mix.validate(&format!("{path}.reverb_mix"))?;
+
+        Ok(())
+    }
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct BellFamily {
+    pub(crate) brightness: FamilyRange,
+    pub(crate) hum: FamilyRange,
+    pub(crate) decay: FamilyRange,
+    pub(crate) reverb_mix: FamilyRange,
+}
+
+impl BellFamily {
+    fn validate(self, path: &str) -> Result<(), String> {
+        self.brightness.validate(&format!("{path}.brightness"))?;
+        self.hum.validate(&format!("{path}.hum"))?;
+        self.decay.validate(&format!("{path}.decay"))?;
         self.reverb_mix.validate(&format!("{path}.reverb_mix"))?;
 
         Ok(())

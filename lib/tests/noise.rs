@@ -58,7 +58,7 @@ fn six_noise_textures_are_distinct_and_seeded() {
 }
 
 #[test]
-fn source_low_cut_removes_low_oscillator_energy() {
+fn source_low_cut_removes_low_carrier_energy() {
     let mut targets = dry_noise();
     let p = &mut targets.parameters.timbre;
     p.rate_a = 0.0;
@@ -174,13 +174,14 @@ fn pad_external_reverb_is_applied_independently() {
 }
 
 #[test]
-fn full_ensemble_renders_five_voices_and_respects_master_mute() {
+fn full_ensemble_renders_six_voices_and_respects_master_mute() {
     let config = config();
     let mut field = EmotionField::new(config.emotions, 42);
     let mut sound = EmotionSound::new(&config, 43);
     let (mut engine, mut output) = Engine::new(48_000, config, 44);
     let controls = Controls::default();
     controls.set_noise_enabled(true);
+    controls.set_bell_enabled(true);
     controls.set_pad_enabled(true);
     controls.set_bass_follow_enabled(true);
     controls.set_percussion_enabled(true);
@@ -233,4 +234,116 @@ fn invalid_noise_and_reverb_configuration_reports_full_paths() {
             .unwrap_err()
             .contains("pad.reverb.mix")
     );
+}
+
+#[test]
+fn noise_carrier_crossfades_fixed_frequencies_without_a_pitch_sweep() {
+    let mut targets = dry_noise();
+    let p = &mut targets.parameters.timbre;
+    p.rate_a = 0.3;
+    p.mix_a = 1.0;
+    p.mix_b = 0.0;
+    p.mix_c = 0.0;
+    p.composite = 0.0;
+    p.harmonic_feedback = 0.0;
+    p.drive_feedback = 0.0;
+    p.drive = 0.0;
+    p.band_95 = 0.0;
+    p.band_210 = 0.0;
+    p.band_460 = 0.0;
+    p.band_1050 = 0.0;
+    p.band_2500 = 0.0;
+    p.band_5800 = 0.0;
+
+    let mut noise = Noise::new(48_000, targets, 42);
+    for _ in 0..24_000 {
+        noise.next_sample(true);
+    }
+    targets.parameters.timbre.rate_a = 0.6;
+    noise.set_targets(targets);
+    for _ in 0..56_000 {
+        noise.next_sample(true);
+    }
+    // Near the midpoint of the fade, both endpoint frequencies should be present.
+    let samples: Vec<_> = (0..8_000).map(|_| noise.next_sample(true)[0]).collect();
+    let frequency = |rate: f32| 14.0 * (6.3 * rate).exp();
+    let magnitude = |hz: f32| {
+        let (sine, cosine) =
+            samples
+                .iter()
+                .enumerate()
+                .fold((0.0, 0.0), |(sine, cosine), (index, sample)| {
+                    let phase = std::f32::consts::TAU * hz * index as f32 / 48_000.0;
+                    (sine + sample * phase.sin(), cosine + sample * phase.cos())
+                });
+
+        sine.hypot(cosine)
+    };
+    let low = magnitude(frequency(0.3));
+    let high = magnitude(frequency(0.6));
+    let middle = magnitude(frequency(0.45));
+
+    assert!(low > 10.0 && high > 10.0, "{low}, {high}");
+    assert!(low.min(high) > middle * 5.0, "{low}, {high}, {middle}");
+}
+
+#[test]
+fn feedback_is_stronger_in_grief_dread_and_panic_than_in_quiet_regions() {
+    let config = config();
+    let mut field = EmotionField::new(config.emotions, 42);
+    let mut sound = EmotionSound::new(&config, 43);
+    let mut mood = |index| {
+        field.drag(anchor(index));
+        field.advance(0.0, 120.0);
+
+        sound.advance(&field, 0.0, 120.0)
+    };
+
+    let grief = mood(0);
+    let dread = mood(1);
+    let panic = mood(2);
+    let bloom = mood(3);
+    let void = mood(4);
+    let dream = mood(5);
+    for loud in [grief, dread, panic] {
+        for quiet in [bloom, void, dream] {
+            assert!(
+                loud.noise.parameters.timbre.harmonic_feedback
+                    > quiet.noise.parameters.timbre.harmonic_feedback
+            );
+            assert!(
+                loud.noise.parameters.timbre.drive_feedback
+                    > quiet.noise.parameters.timbre.drive_feedback
+            );
+        }
+    }
+    assert!(void.gains.noise < 0.03);
+}
+
+#[test]
+fn repeated_rate_requests_preserve_the_current_crossfade() {
+    let mut targets = dry_noise();
+    let mut noise = Noise::new(8_000, targets, 42);
+    let mut repeat = Noise::new(8_000, targets, 42);
+    targets.parameters.timbre.rate_a = 0.6;
+    noise.set_targets(targets);
+    repeat.set_targets(targets);
+
+    for _ in 0..4_000 {
+        assert_eq!(noise.next_sample(true), repeat.next_sample(true));
+    }
+
+    targets.parameters.timbre.rate_a = 0.12;
+    noise.set_targets(targets);
+    for _ in 0..8_000 {
+        assert_eq!(noise.next_sample(true), repeat.next_sample(true));
+    }
+
+    // The pending rate takes effect once the ongoing 2.5-second fade completes.
+    let mut difference = 0.0;
+    for _ in 0..24_000 {
+        difference += (noise.next_sample(true)[0] - repeat.next_sample(true)[0]).abs();
+    }
+
+    assert!(difference > 1.0);
 }

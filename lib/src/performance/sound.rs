@@ -1,7 +1,7 @@
 use rand::{RngExt, SeedableRng, rngs::SmallRng};
 
 use crate::{
-    config::{BassMood, Config, Mood, NoiseMood, PadMood, PercussionMood, StringMood},
+    config::{BassMood, BellMood, Config, Mood, NoiseMood, PadMood, PercussionMood, StringMood},
     dsp::smoothing::{approach, coefficient},
     effects::reverb::ReverbParameters,
     music::{
@@ -9,7 +9,7 @@ use crate::{
         riff::RiffParameters,
     },
     voices::{
-        bass::timbre::BassTimbre, noise::NoiseTargets, pad::PadParameters,
+        bass::timbre::BassTimbre, bell::BellTargets, noise::NoiseTargets, pad::PadParameters,
         percussion::PercussionParameters, strings::StringTargets,
     },
 };
@@ -24,6 +24,7 @@ pub struct VoiceGains {
     pub pad: f32,
     pub strings: f32,
     pub noise: f32,
+    pub bell: f32,
 }
 
 impl VoiceGains {
@@ -33,6 +34,7 @@ impl VoiceGains {
         pad: 1.0,
         strings: 1.0,
         noise: 1.0,
+        bell: 1.0,
     };
 
     pub(crate) fn approach(&mut self, target: Self, coefficient: f32) {
@@ -41,6 +43,7 @@ impl VoiceGains {
         approach(&mut self.pad, target.pad, coefficient);
         approach(&mut self.strings, target.strings, coefficient);
         approach(&mut self.noise, target.noise, coefficient);
+        approach(&mut self.bell, target.bell, coefficient);
     }
 }
 
@@ -55,6 +58,8 @@ pub struct SoundTargets {
     pub pad: PadParameters,
     pub pad_reverb: ReverbParameters,
     pub noise: NoiseTargets,
+    pub bell: BellTargets,
+    pub bell_activity: f32,
     pub strings: StringTargets,
     pub riff: RiffParameters,
     pub bass_activity: f32,
@@ -74,6 +79,8 @@ impl SoundTargets {
             pad: config.pad.parameters,
             pad_reverb: config.pad.reverb,
             noise: config.noise,
+            bell: config.bell,
+            bell_activity: 0.0,
             strings: config.strings.targets(),
             riff: config.strings.riff,
             bass_activity: 0.0,
@@ -125,6 +132,7 @@ impl EmotionSound {
                 pad: initial.pad.gain,
                 strings: initial.strings.gain,
                 noise: initial.noise.gain,
+                bell: initial.bell.gain,
             },
             harmony_weights: [1.0 / 6.0; 6],
         }
@@ -139,6 +147,7 @@ impl EmotionSound {
             pad: mood.pad.gain,
             strings: mood.strings.gain,
             noise: mood.noise.gain,
+            bell: mood.bell.gain,
         };
     }
 
@@ -188,8 +197,9 @@ impl EmotionSound {
             percussion: mood.percussion.gain
                 - bloom.percussion.gain * sounding[3] * 0.40 * (1.0 - swell),
             pad: mood.pad.gain - bloom.pad.gain * sounding[3] * 0.30 * (1.0 - swell),
-            strings: mood.strings.gain - bloom.strings.gain * sounding[3] * 0.38 * (1.0 - swell),
+            strings: mood.strings.gain,
             noise: mood.noise.gain - bloom.noise.gain * sounding[3] * 0.08 * (1.0 - swell),
+            bell: mood.bell.gain,
         };
 
         self.gains.approach(gain_targets, coefficient(seconds, 1.2));
@@ -201,7 +211,7 @@ impl EmotionSound {
         strings.distortion.timbre = mood.strings.distortion;
         strings.reverb.mix = mood.strings.reverb_mix;
         strings.reverb.decay = mood.strings.reverb_decay;
-        // Bloom lifts the resonant string body as the gain breathes.
+        // Bloom lifts the resonant string body while maintaining its gain.
         strings.parameters.timbre.body =
             (strings.parameters.timbre.body + 0.06 * sounding[3] * swell).clamp(0.0, 1.0);
 
@@ -214,6 +224,9 @@ impl EmotionSound {
         noise.parameters.timbre.high_tone = mood.noise.high_tone;
         noise.reverb.mix = mood.noise.reverb_mix;
         noise.reverb.decay = mood.noise.reverb_decay;
+
+        let mut bell = self.defaults.bell;
+        bell.parameters.timbre = mood.bell.timbre;
 
         SoundTargets {
             identity: None,
@@ -248,6 +261,8 @@ impl EmotionSound {
                 ..self.defaults.pad_reverb
             },
             noise,
+            bell,
+            bell_activity: mood.bell.activity,
             strings,
             riff: mood.strings.riff,
             bass_activity: b.activity,
@@ -295,6 +310,11 @@ fn interpolate(a: Mood, b: Mood, amount: f32) -> Mood {
             reverb_decay: lerp(a.pad.reverb_decay, b.pad.reverb_decay),
         },
         harmony: a.harmony.interpolate(b.harmony, amount),
+        bell: BellMood {
+            timbre: a.bell.timbre.interpolate(b.bell.timbre, amount),
+            activity: lerp(a.bell.activity, b.bell.activity),
+            gain: lerp(a.bell.gain, b.bell.gain),
+        },
         noise: NoiseMood {
             drive: lerp(a.noise.drive, b.noise.drive),
             texture: lerp(a.noise.texture, b.noise.texture),

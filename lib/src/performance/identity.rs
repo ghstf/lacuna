@@ -15,9 +15,11 @@ pub struct Identity {
     percussion: Ramp<3>,
     pad: Ramp<11>,
     strings: Ramp<10>,
-    noise: Ramp<11>,
+    noise: Ramp<8>,
+    noise_rates: [f32; 3],
+    bell: Ramp<4>,
     families: IdentityFamilies,
-    selected: [usize; 5],
+    selected: [usize; 6],
     random: SmallRng,
     scales: Vec<Scale>,
     harmony: HarmonyIdentity,
@@ -39,8 +41,14 @@ impl Identity {
             pad: Ramp::new(duration),
             strings: Ramp::new(duration),
             noise: Ramp::new(duration),
+            noise_rates: [
+                config.noise.parameters.timbre.rate_a,
+                config.noise.parameters.timbre.rate_b,
+                config.noise.parameters.timbre.rate_c,
+            ],
+            bell: Ramp::new(duration),
             families: config.identity,
-            selected: [0; 5],
+            selected: [0; 6],
             random: SmallRng::seed_from_u64(u64::from(seed) ^ 0x6964_656e),
             scales: config.music.scales.clone(),
             harmony: HarmonyIdentity {
@@ -60,7 +68,7 @@ impl Identity {
         }
     }
 
-    pub fn families(&self) -> [usize; 5] {
+    pub fn families(&self) -> [usize; 6] {
         self.selected
     }
 
@@ -74,6 +82,7 @@ impl Identity {
             || self.pad.active()
             || self.strings.active()
             || self.noise.active()
+            || self.bell.active()
     }
 
     pub fn morph_strength(&self) -> f32 {
@@ -81,8 +90,8 @@ impl Identity {
     }
 
     pub fn morph(&mut self, baseline: &SoundTargets) {
-        // All 31 nonempty subsets have equal probability.
-        let mask = self.random.random_range(1..32);
+        // All 63 nonempty subsets have equal probability.
+        let mask = self.random.random_range(1..64);
         self.retarget(baseline, mask);
         self.morph_remaining = self.duration;
     }
@@ -117,7 +126,7 @@ impl Identity {
             },
         };
         self.revision = self.revision.wrapping_add(1);
-        self.retarget(baseline, 31);
+        self.retarget(baseline, 63);
     }
 
     fn retarget(&mut self, baseline: &SoundTargets, mask: u8) {
@@ -147,9 +156,17 @@ impl Identity {
             );
         }
         if mask & 16 != 0 {
-            self.noise.target_noise(
+            let family = self.families.noise[self.selected[4]];
+            // Send fixed frequency targets to the audio-thread crossfaders.
+            self.noise_rates = [family.rate_a, family.rate_b, family.rate_c].map(|range| {
+                (range.center + self.random.random_range(-1.0..1.0) * range.radius).clamp(0.0, 1.0)
+            });
+            self.noise.target_noise(baseline, family, &mut self.random);
+        }
+        if mask & 32 != 0 {
+            self.bell.target_bell(
                 baseline,
-                self.families.noise[self.selected[4]],
+                self.families.bell[self.selected[5]],
                 &mut self.random,
             );
         }
@@ -169,12 +186,18 @@ impl Identity {
         self.pad.advance(bars);
         self.strings.advance(bars);
         self.noise.advance(bars);
+        self.bell.advance(bars);
 
         targets.bass = self.bass.current();
         self.percussion.apply_percussion(&mut targets);
         self.pad.apply_pad(&mut targets);
         self.strings.apply_strings(&mut targets);
         self.noise.apply_noise(&mut targets);
+        let [rate_a, rate_b, rate_c] = self.noise_rates;
+        targets.noise.parameters.timbre.rate_a = rate_a;
+        targets.noise.parameters.timbre.rate_b = rate_b;
+        targets.noise.parameters.timbre.rate_c = rate_c;
+        self.bell.apply_bell(&mut targets);
         targets.identity = Some(self.harmony);
         targets.identity_revision = self.revision;
 

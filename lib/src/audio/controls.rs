@@ -25,6 +25,7 @@ pub struct Controls {
     bass_follow_enabled: AtomicBool,
     strings_enabled: AtomicBool,
     noise_enabled: AtomicBool,
+    bell_enabled: AtomicBool,
     pattern_revision: AtomicU32,
     bars: AtomicU64,
     trace: [AtomicU64; TRACE_FRAMES],
@@ -42,6 +43,7 @@ impl Default for Controls {
             bass_follow_enabled: AtomicBool::new(false),
             strings_enabled: AtomicBool::new(false),
             noise_enabled: AtomicBool::new(false),
+            bell_enabled: AtomicBool::new(false),
             pattern_revision: AtomicU32::new(0),
             bars: AtomicU64::new(0),
             trace: std::array::from_fn(|_| AtomicU64::new(0)),
@@ -105,6 +107,14 @@ impl Controls {
 
     pub fn set_noise_enabled(&self, enabled: bool) {
         self.noise_enabled.store(enabled, Ordering::Relaxed);
+    }
+
+    pub fn bell_enabled(&self) -> bool {
+        self.bell_enabled.load(Ordering::Relaxed)
+    }
+
+    pub fn set_bell_enabled(&self, enabled: bool) {
+        self.bell_enabled.store(enabled, Ordering::Relaxed);
     }
 
     pub fn new_percussion_pattern(&self) {

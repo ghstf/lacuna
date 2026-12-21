@@ -2,10 +2,10 @@ use rand::{RngExt, rngs::SmallRng};
 
 use crate::{config::FamilyRange, performance::sound::SoundTargets};
 
-use crate::config::identity::NoiseFamily;
 use crate::config::identity::PadFamily;
 use crate::config::identity::PercussionFamily;
 use crate::config::identity::StringsFamily;
+use crate::config::identity::{BellFamily, NoiseFamily};
 
 // Store unclipped offsets so changing emotions never erodes a family trim.
 pub(super) struct Ramp<const N: usize> {
@@ -190,7 +190,7 @@ impl Ramp<10> {
     }
 }
 
-impl Ramp<11> {
+impl Ramp<8> {
     pub(super) fn target_noise(
         &mut self,
         baseline: &SoundTargets,
@@ -199,9 +199,6 @@ impl Ramp<11> {
     ) {
         self.retarget(
             [
-                baseline.noise.parameters.timbre.rate_a,
-                baseline.noise.parameters.timbre.rate_b,
-                baseline.noise.parameters.timbre.rate_c,
                 baseline.noise.parameters.timbre.mix_a,
                 baseline.noise.parameters.timbre.mix_b,
                 baseline.noise.parameters.timbre.mix_c,
@@ -212,9 +209,6 @@ impl Ramp<11> {
                 baseline.noise.reverb.mix,
             ],
             [
-                family.rate_a,
-                family.rate_b,
-                family.rate_c,
                 family.mix_a,
                 family.mix_b,
                 family.mix_c,
@@ -229,26 +223,55 @@ impl Ramp<11> {
     }
 
     pub(super) fn apply_noise(&self, targets: &mut SoundTargets) {
-        targets.noise.parameters.timbre.rate_a =
-            (targets.noise.parameters.timbre.rate_a + self.current[0]).clamp(0.0, 1.0);
-        targets.noise.parameters.timbre.rate_b =
-            (targets.noise.parameters.timbre.rate_b + self.current[1]).clamp(0.0, 1.0);
-        targets.noise.parameters.timbre.rate_c =
-            (targets.noise.parameters.timbre.rate_c + self.current[2]).clamp(0.0, 1.0);
         targets.noise.parameters.timbre.mix_a =
-            (targets.noise.parameters.timbre.mix_a + self.current[3]).clamp(0.0, 1.0);
+            (targets.noise.parameters.timbre.mix_a + self.current[0]).clamp(0.0, 1.0);
         targets.noise.parameters.timbre.mix_b =
-            (targets.noise.parameters.timbre.mix_b + self.current[4]).clamp(0.0, 1.0);
+            (targets.noise.parameters.timbre.mix_b + self.current[1]).clamp(0.0, 1.0);
         targets.noise.parameters.timbre.mix_c =
-            (targets.noise.parameters.timbre.mix_c + self.current[5]).clamp(0.0, 1.0);
+            (targets.noise.parameters.timbre.mix_c + self.current[2]).clamp(0.0, 1.0);
         targets.noise.parameters.timbre.composite =
-            (targets.noise.parameters.timbre.composite + self.current[6]).clamp(0.0, 1.0);
+            (targets.noise.parameters.timbre.composite + self.current[3]).clamp(0.0, 1.0);
         targets.noise.parameters.timbre.texture =
-            (targets.noise.parameters.timbre.texture + self.current[7]).clamp(0.0, 1.0);
+            (targets.noise.parameters.timbre.texture + self.current[4]).clamp(0.0, 1.0);
         targets.noise.parameters.timbre.drive =
-            (targets.noise.parameters.timbre.drive + self.current[8]).clamp(0.0, 1.0);
+            (targets.noise.parameters.timbre.drive + self.current[5]).clamp(0.0, 1.0);
         targets.noise.parameters.timbre.high_tone =
-            (targets.noise.parameters.timbre.high_tone + self.current[9]).clamp(0.0, 1.0);
-        targets.noise.reverb.mix = (targets.noise.reverb.mix + self.current[10]).clamp(0.0, 1.0);
+            (targets.noise.parameters.timbre.high_tone + self.current[6]).clamp(0.0, 1.0);
+        targets.noise.reverb.mix = (targets.noise.reverb.mix + self.current[7]).clamp(0.0, 1.0);
+    }
+}
+
+impl Ramp<4> {
+    pub(super) fn target_bell(
+        &mut self,
+        baseline: &SoundTargets,
+        family: BellFamily,
+        random: &mut SmallRng,
+    ) {
+        let timbre = baseline.bell.parameters.timbre;
+        self.retarget(
+            [
+                timbre.brightness,
+                timbre.hum,
+                timbre.decay,
+                baseline.bell.reverb.mix,
+            ],
+            [
+                family.brightness,
+                family.hum,
+                family.decay,
+                family.reverb_mix,
+            ],
+            random,
+        );
+    }
+
+    pub(super) fn apply_bell(&self, targets: &mut SoundTargets) {
+        let [brightness, hum, decay, reverb_mix] = self.current;
+        let timbre = &mut targets.bell.parameters.timbre;
+        timbre.brightness = (timbre.brightness + brightness).clamp(0.0, 1.0);
+        timbre.hum = (timbre.hum + hum).clamp(0.0, 1.0);
+        timbre.decay = (timbre.decay + decay).clamp(0.0, 1.0);
+        targets.bell.reverb.mix = (targets.bell.reverb.mix + reverb_mix).clamp(0.0, 1.0);
     }
 }

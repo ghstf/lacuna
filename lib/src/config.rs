@@ -11,6 +11,7 @@ use crate::{
     },
     voices::{
         bass::{BassParameters, distortion::DistortionParameters},
+        bell::BellTargets,
         noise::NoiseTargets,
         pad::PadParameters,
         percussion::PercussionParameters,
@@ -27,7 +28,9 @@ mod validation;
 
 use validation::normalized;
 
-pub use emotions::{BassMood, EmotionConfig, Mood, NoiseMood, PadMood, PercussionMood, StringMood};
+pub use emotions::{
+    BassMood, BellMood, EmotionConfig, Mood, NoiseMood, PadMood, PercussionMood, StringMood,
+};
 
 pub use families::BassFamilies;
 pub(crate) use families::{BassFamilyShape, FamilyRange};
@@ -43,6 +46,7 @@ pub struct Config {
     pub percussion: PercussionParameters,
     pub pad: PadConfig,
     pub noise: NoiseTargets,
+    pub bell: BellTargets,
     pub strings: StringConfig,
     pub master: CompressorParameters,
 }
@@ -157,6 +161,14 @@ impl Config {
         normalized("noise.parameters", &[("level", noise.parameters.level)])?;
         normalized("noise.drive_reverb", &noise.drive_reverb.continuous())?;
         normalized("noise.reverb", &noise.reverb.continuous())?;
+
+        let bell = &definition.bell;
+        normalized(
+            "bell.parameters.timbre",
+            &bell.parameters.timbre.continuous(),
+        )?;
+        normalized("bell.parameters", &[("level", bell.parameters.level)])?;
+        normalized("bell.reverb", &bell.reverb.continuous())?;
 
         let strings = &definition.strings;
         normalized(

@@ -122,3 +122,20 @@ fn quiet_emotion_attenuates_drum_output_without_stopping_clock() {
     assert!(controls.bars() > before);
     assert!(frames.iter().flatten().all(|sample| sample.abs() < 0.001));
 }
+
+#[test]
+fn bloom_keeps_strings_at_full_mood_gain_through_its_swell() {
+    let config = config();
+    let mut field = EmotionField::new(config.emotions, 42);
+    let mut sound = EmotionSound::new(&config, 43);
+    field.drag(anchor(3));
+    field.advance(0.0, 120.0);
+
+    let trough = sound.advance(&field, 0.0, 120.0);
+    let crest = sound.advance(&field, 15.0, 120.0);
+    let next_trough = sound.advance(&field, 15.0, 120.0);
+
+    assert!((trough.gains.strings - crest.gains.strings).abs() < 1e-5);
+    assert!((trough.gains.strings - next_trough.gains.strings).abs() < 1e-5);
+    assert!(crest.strings.parameters.timbre.body > trough.strings.parameters.timbre.body);
+}

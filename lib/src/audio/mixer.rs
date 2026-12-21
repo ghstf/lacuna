@@ -8,6 +8,7 @@ pub(super) struct InstrumentFrames {
     pub pad: [f32; 2],
     pub strings: [f32; 2],
     pub noise: [f32; 2],
+    pub bell: [f32; 2],
 }
 
 /// Applies independent post-voice gains and combines the instrument and drum buses.
@@ -42,6 +43,7 @@ impl Mixer {
                 + bass
                 + frames.strings[channel] * self.gains.strings
                 + frames.noise[channel] * self.gains.noise
+                + frames.bell[channel] * self.gains.bell
         });
         let drums = drums.map(|sample| sample * self.gains.percussion);
         let key = key * self.gains.percussion;

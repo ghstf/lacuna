@@ -36,7 +36,8 @@ pub struct Rhythm {
 }
 
 fn anchor(step: usize, lane: usize) -> bool {
-    matches!((step % 16, lane), (0, 0) | (4 | 12, 1))
+    // Four sixteenths per beat: kick on one, snare on three.
+    matches!((step % 16, lane), (0, 0) | (8, 1))
 }
 
 impl Rhythm {

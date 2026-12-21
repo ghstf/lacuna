@@ -6,6 +6,7 @@ use crate::effects::{
 };
 
 mod band;
+mod carrier;
 mod parameters;
 mod synth;
 

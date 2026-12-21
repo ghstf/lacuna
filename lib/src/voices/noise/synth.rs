@@ -2,11 +2,11 @@ use rand::{RngExt, SeedableRng, rngs::SmallRng};
 
 use crate::dsp::{eq::SourceEq, filter::OnePole, smoothing::approach};
 
-use super::{NoiseParameters, band::Band};
+use super::{NoiseParameters, band::Band, carrier::Carrier};
 
 pub(super) struct Synth {
     rate: f32,
-    phase: [f32; 3],
+    carriers: [Carrier; 3],
     current: NoiseParameters,
     target: NoiseParameters,
     bands: [Band; 6],
@@ -29,7 +29,11 @@ impl Synth {
 
         Self {
             rate,
-            phase: [0.0, 0.33, 0.67],
+            carriers: [
+                Carrier::new(rate, parameters.timbre.rate_a, 0.0),
+                Carrier::new(rate, parameters.timbre.rate_b, 0.33),
+                Carrier::new(rate, parameters.timbre.rate_c, 0.67),
+            ],
             current: parameters,
             target: parameters,
             bands: [95.0, 210.0, 460.0, 1050.0, 2500.0, 5800.0].map(|hz| Band::new(rate, hz)),
@@ -50,22 +54,23 @@ impl Synth {
     pub(super) fn set_parameters(&mut self, parameters: NoiseParameters) {
         self.target = parameters;
         self.eq.configure(parameters.eq);
+        let rates = [
+            parameters.timbre.rate_a,
+            parameters.timbre.rate_b,
+            parameters.timbre.rate_c,
+        ];
+        for (carrier, rate) in self.carriers.iter_mut().zip(rates) {
+            carrier.set_rate(self.rate, rate);
+        }
     }
 
     pub(super) fn sample(&mut self) -> f32 {
-        // Retain the native per-sample smoothing for the oscillator and feedback settings.
+        // Smooth the carrier and feedback settings at audio rate.
         self.current.timbre = self.current.timbre.interpolate(self.target.timbre, 0.002);
         approach(&mut self.current.level, self.target.level, 0.002);
         let p = self.current.timbre;
 
-        // Three square oscillators sweep exponentially from 14 Hz to roughly 7.6 kHz.
-        let rates = [p.rate_a, p.rate_b, p.rate_c];
-        let oscillators: [f32; 3] = std::array::from_fn(|index| {
-            let hz = 14.0 * (6.3 * rates[index]).exp();
-            self.phase[index] = (self.phase[index] + hz / self.rate).fract();
-
-            if self.phase[index] < 0.5 { 1.0 } else { -1.0 }
-        });
+        let carriers = self.carriers.each_mut().map(Carrier::sample);
 
         let white = self.random.random_range(-1.0..1.0);
         self.brown = (self.brown + white * 0.045) * 0.99;
@@ -81,19 +86,19 @@ impl Synth {
             self.brown * 2.5,
             self.held,
             if white.abs() > 0.96 { white } else { 0.0 },
-            white * oscillators[0] * oscillators[1],
-            self.held * oscillators[0] + self.brown * oscillators[2],
+            white * carriers[0] * carriers[1],
+            self.held * carriers[0] + self.brown * carriers[2],
         ];
         let texture = p.texture * 5.0;
         let index = texture.floor() as usize;
         let noise =
             textures[index] + (textures[(index + 1).min(5)] - textures[index]) * texture.fract();
 
-        // Mix discrete oscillator signals with the noise composite, leaving headroom for feedback.
-        let composite = (oscillators.iter().sum::<f32>() * 0.27 + noise * 0.75).clamp(-1.0, 1.0);
-        let dry = (oscillators[0] * p.mix_a
-            + oscillators[1] * p.mix_b
-            + oscillators[2] * p.mix_c
+        // Mix discrete carrier signals with the noise composite, leaving headroom for feedback.
+        let composite = (carriers.iter().sum::<f32>() * 0.27 + noise * 0.75).clamp(-1.0, 1.0);
+        let dry = (carriers[0] * p.mix_a
+            + carriers[1] * p.mix_b
+            + carriers[2] * p.mix_c
             + composite * p.composite)
             * 0.27;
         let filter_input = (dry + self.harmonics * p.harmonic_feedback * 2.6).tanh();

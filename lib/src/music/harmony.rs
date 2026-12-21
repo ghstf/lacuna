@@ -119,6 +119,7 @@ enum Shape {
     Power,
     Suspended,
     Cluster,
+    DenseCluster,
 }
 
 impl Shape {
@@ -154,6 +155,18 @@ impl Chord {
             Shape::Power => ([0, interval(4), 12, 0, 0, 0], 3),
             Shape::Suspended => ([0, interval(3), interval(4), 12, 0, 0], 4),
             Shape::Cluster => ([0, interval(1), interval(2), interval(4), 12, 0], 5),
+            // Adjacent scale degrees create compressed seconds and tritones without changing key.
+            Shape::DenseCluster => (
+                [
+                    0,
+                    interval(1),
+                    interval(2),
+                    interval(3),
+                    interval(4),
+                    interval(5),
+                ],
+                6,
+            ),
         };
 
         let mut chord = Self { notes: [0; 6], len };
@@ -262,6 +275,10 @@ impl Harmony {
         self.regenerate |= regenerate;
     }
 
+    pub fn key(&self) -> Key {
+        self.key
+    }
+
     pub fn current(&self) -> Option<Chord> {
         self.current
     }
@@ -334,13 +351,22 @@ impl Harmony {
         }
 
         let cell = self.cells[self.index];
-        let chord = Chord::voiced(
-            self.key,
-            cell.degree,
-            self.register,
-            self.shape,
-            self.current,
-        );
+        // Extreme tension can select a dense cluster at each chord boundary,
+        // independent of the slower identity palette decisions.
+        let tension = ((p.tension - 0.78) / 0.22).clamp(0.0, 1.0);
+        let probability = tension * tension * (3.0 - 2.0 * tension);
+        let shape = if probability > 0.0 && self.random.random::<f32>() < probability {
+            Shape::DenseCluster
+        } else {
+            self.shape
+        };
+        let chord = if matches!(shape, Shape::DenseCluster) {
+            // Extreme tension moves between unstable roots and jumps into a brighter register.
+            let degree = self.unstable_degree(cell.degree);
+            Chord::voiced(self.key, degree, (self.register + 1).min(3), shape, None)
+        } else {
+            Chord::voiced(self.key, cell.degree, self.register, shape, self.current)
+        };
 
         // Pace selects 1–16 beats; stored breath varies the length at chord boundaries.
         let beats = [1.0, 2.0, 4.0, 8.0, 16.0][(p.pace * 4.0).round() as usize];
@@ -361,6 +387,42 @@ impl Harmony {
         self.current = Some(chord);
 
         Some(chord)
+    }
+
+    fn unstable_degree(&mut self, fallback: u8) -> u8 {
+        let Some(previous) = self.current else {
+            return fallback;
+        };
+
+        let root = previous.notes()[0] % 12;
+        let distance = |degree: u8| {
+            let pitch = (self.key.tonic + self.key.scale.step(degree)) % 12;
+            let interval = root.abs_diff(pitch);
+
+            interval.min(12 - interval)
+        };
+
+        // Semitone and tritone root changes create urgency while staying in the session scale.
+        // The fallback avoids repeated roots in scales where those intervals are unavailable.
+        let mut degrees = [0; 7];
+        let mut count = 0;
+        for degree in 0..7 {
+            if matches!(distance(degree), 1 | 6) {
+                degrees[count] = degree;
+                count += 1;
+            }
+        }
+
+        if count == 0 {
+            for degree in 0..7 {
+                if distance(degree) > 0 {
+                    degrees[count] = degree;
+                    count += 1;
+                }
+            }
+        }
+
+        degrees[self.random.random_range(0..count)]
     }
 
     fn cell(&mut self, previous: u8, p: HarmonyParameters, mood: usize) -> Cell {

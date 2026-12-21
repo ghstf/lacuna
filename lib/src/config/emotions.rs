@@ -5,6 +5,7 @@ use super::validation::normalized;
 use crate::{
     music::{harmony::HarmonyParameters, riff::RiffParameters},
     voices::{
+        bell::BellTimbre,
         pad::PadTimbre,
         strings::{DistortionTimbre, StringTimbre},
     },
@@ -73,12 +74,21 @@ pub struct NoiseMood {
 
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct BellMood {
+    pub timbre: BellTimbre,
+    pub activity: f32,
+    pub gain: f32,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Mood {
     pub bass: BassMood,
     pub percussion: PercussionMood,
     pub pad: PadMood,
     pub strings: StringMood,
     pub noise: NoiseMood,
+    pub bell: BellMood,
     pub harmony: HarmonyParameters,
 }
 
@@ -148,6 +158,11 @@ impl EmotionConfig {
                     ][..],
                 ),
                 ("harmony", &mood.harmony.continuous()[..]),
+                ("bell.timbre", &mood.bell.timbre.continuous()[..]),
+                (
+                    "bell",
+                    &[("activity", mood.bell.activity), ("gain", mood.bell.gain)][..],
+                ),
                 ("pad.parameters", &mood.pad.parameters.continuous()[..]),
                 (
                     "pad",

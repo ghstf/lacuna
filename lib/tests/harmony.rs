@@ -243,3 +243,58 @@ fn requested_identity_waits_for_the_next_chord_boundary() {
             .all(|note| allowed.contains(&(note % 12)))
     );
 }
+
+#[test]
+fn panic_favors_dense_diatonic_clusters_even_with_a_consonant_identity() {
+    use lacuna_lib::music::harmony::{HarmonyIdentity, Palette};
+
+    let config = config();
+    let key = Key {
+        tonic: 0,
+        scale: Scale::Minor,
+    };
+    let parameters = config.emotions.panic.harmony;
+    let mut harmony = Harmony::new(key, 2, 42, parameters);
+    harmony.request_identity(
+        HarmonyIdentity {
+            key,
+            register: 2,
+            palette: Palette::Luminous,
+        },
+        false,
+    );
+    let mut chords = 0;
+    let mut previous_root: Option<u8> = None;
+
+    for step in 0..128 {
+        let Some(chord) = harmony.tick(pulse(step), parameters, [0.0, 0.0, 1.0, 0.0, 0.0, 0.0])
+        else {
+            continue;
+        };
+
+        assert_eq!(chord.notes().len(), 6);
+        assert!(chord.notes()[0] >= 60);
+        let root = chord.notes()[0] % 12;
+        if let Some(previous) = previous_root {
+            let distance = |pitch: u8| {
+                let interval = pitch.abs_diff(previous);
+                interval.min(12 - interval)
+            };
+            assert_ne!(root, previous);
+            if (0..7).any(|degree| matches!(distance(key.scale.step(degree)), 1 | 6)) {
+                assert!(matches!(distance(root), 1 | 6));
+            }
+        }
+        previous_root = Some(root);
+        assert!(chord.notes().windows(2).any(|pair| pair[1] - pair[0] == 1));
+        assert!(
+            chord
+                .notes()
+                .iter()
+                .all(|note| (0..7).any(|degree| key.scale.step(degree) == note % 12))
+        );
+        chords += 1;
+    }
+
+    assert!(chords > 20);
+}

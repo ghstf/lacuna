@@ -95,7 +95,7 @@ evolve = 0.12     # Chance of changing cells at phrase boundaries
 tone = 0.15       # Hit pitch and metallic color
 decay = 0.35      # Hit tail length
 corrosion = 0.40  # Saturation and impact
-level = 0.62      # Voice output level
+level = 0.68      # Voice output level
 
 # Pad synthesis and internal reverb (normalized controls).
 [pad.parameters]
@@ -127,12 +127,12 @@ mix = 0.38
 decay = 0.74
 width = 0.85
 
-# Textural noise bed: oscillators, composite, resonant bands and drive feedback.
+# Textural noise bed: crossfaded square carriers, composite, resonant bands and drive feedback.
 [noise.parameters]
-level = 0.65
+level = 0.72
 
 [noise.parameters.timbre]
-rate_a = 0.27
+rate_a = 0.27     # Oscillator frequency, crossfaded on identity changes
 rate_b = 0.33
 rate_c = 0.41
 mix_a = 0.54
@@ -211,6 +211,20 @@ evolve = 0.25
 gate = 0.42
 motion = 0.4
 
+# Bell: struck metallic partials and a softer, sustained humming resonance.
+[bell.parameters]
+level = 0.38
+
+[bell.parameters.timbre]
+brightness = 0.38
+hum = 0.72
+decay = 0.6
+
+[bell.reverb]
+mix = 0.36
+decay = 0.82
+width = 0.85
+
 # Instrument-bus compression and kick ducking. Drums are added afterward.
 [master]
 squash = 0.75
@@ -268,21 +282,21 @@ corrosion = 0.5
 gain = 0.4
 
 [emotions.panic.bass]
-activity = 0.85
+activity = 0.98
 morph = 0.65
-warp = 0.65
+warp = 0.82
 sub = 0.4
-filter = 0.6
-motion = 0.75
+filter = 0.76
+motion = 0.9
 glide = 0.02
 release = 0.1
-drive = 0.65
+drive = 0.78
 gain = 0.5
 
 [emotions.panic.percussion]
-density = 0.38
-fracture = 0.4
-evolve = 0.8
+density = 0.68
+fracture = 0.78
+evolve = 0.95
 tone = 0.22
 decay = 0.06
 corrosion = 0.9
@@ -418,34 +432,34 @@ gravity = 0.85
 [emotions.panic.pad]
 reverb_mix = 0.2
 reverb_decay = 0.4
-gain = 0.18
+gain = 0.52
 
 [emotions.panic.pad.parameters]
-bloom = 0.05
-fade = 0.12
-color = 0.55
-glass = 0.65
+bloom = 0.03
+fade = 0.34
+color = 0.82
+glass = 0.78
 shadow = 0.3
-drift = 0.75
-motion = 0.65
-unison = 0.4
-detune = 0.5
+drift = 0.85
+motion = 0.88
+unison = 0.72
+detune = 0.78
 width = 0.6
 breath = 0.25
-swarm = 0.78
-clash = 0.75
+swarm = 0.92
+clash = 0.98
 shimmer = 0.45
 space = 0.25
 depth = 0.3
-erosion = 0.35
+erosion = 0.55
 
 [emotions.panic.harmony]
-pace = 0.25
-movement = 0.9
-tension = 0.9
-evolve = 0.85
-breath = 0.15
-gravity = 0.15
+pace = 0.0
+movement = 1.0
+tension = 1.0
+evolve = 1.0
+breath = 0.0
+gravity = 0.0
 
 [emotions.bloom.pad]
 reverb_mix = 0.6
@@ -596,17 +610,17 @@ gate = 0.35
 motion = 0.25
 
 [emotions.panic.strings]
-gain = 0.42
+gain = 0.54
 reverb_mix = 0.2
 reverb_decay = 0.4
 
 [emotions.panic.strings.timbre]
 material = 0.75
-tension = 0.15
+tension = 0.65
 decay = 0.15
 attack = 0.75
 body = 0.25
-detune = 0.15
+detune = 0.48
 
 [emotions.panic.strings.distortion]
 feedback = 0.55
@@ -614,12 +628,12 @@ drive = 0.8
 tone = 0.65
 
 [emotions.panic.strings.riff]
-density = 0.48
-fracture = 0.42
-ghosts = 0.35
-evolve = 0.85
-gate = 0.06
-motion = 0.9
+density = 0.72
+fracture = 0.85
+ghosts = 0.52
+evolve = 0.98
+gate = 0.12
+motion = 1.0
 
 [emotions.bloom.strings]
 gain = 0.82
@@ -703,8 +717,8 @@ motion = 0.65
 drive = 0.18
 texture = 0.2
 composite = 0.15
-harmonic_feedback = 0.18
-drive_feedback = 0.1
+harmonic_feedback = 0.30
+drive_feedback = 0.17
 high_tone = 0.25
 reverb_mix = 0.55
 reverb_decay = 0.85
@@ -714,8 +728,8 @@ gain = 0.125
 drive = 0.4
 texture = 0.45
 composite = 0.35
-harmonic_feedback = 0.5
-drive_feedback = 0.3
+harmonic_feedback = 0.65
+drive_feedback = 0.40
 high_tone = 0.35
 reverb_mix = 0.55
 reverb_decay = 0.8
@@ -725,8 +739,8 @@ gain = 0.225
 drive = 0.7
 texture = 0.95
 composite = 0.6
-harmonic_feedback = 0.55
-drive_feedback = 0.35
+harmonic_feedback = 0.70
+drive_feedback = 0.45
 high_tone = 0.65
 reverb_mix = 0.2
 reverb_decay = 0.4
@@ -752,7 +766,7 @@ drive_feedback = 0.02
 high_tone = 0.06
 reverb_mix = 0.8
 reverb_decay = 0.96
-gain = 0.03125
+gain = 0.015
 
 [emotions.dream.noise]
 drive = 0.08
@@ -764,6 +778,62 @@ high_tone = 0.4
 reverb_mix = 0.7
 reverb_decay = 0.9
 gain = 0.075
+
+# Bell activity and level are sparse outside Bloom and Dream.
+
+[emotions.grief.bell]
+activity = 0.02
+gain = 0.1
+
+[emotions.grief.bell.timbre]
+brightness = 0.26
+hum = 0.64
+decay = 0.52
+
+[emotions.dread.bell]
+activity = 0.0
+gain = 0.0
+
+[emotions.dread.bell.timbre]
+brightness = 0.3
+hum = 0.45
+decay = 0.42
+
+[emotions.panic.bell]
+activity = 0.0
+gain = 0.0
+
+[emotions.panic.bell.timbre]
+brightness = 0.48
+hum = 0.32
+decay = 0.24
+
+[emotions.bloom.bell]
+activity = 0.85
+gain = 0.76
+
+[emotions.bloom.bell.timbre]
+brightness = 0.4
+hum = 0.78
+decay = 0.68
+
+[emotions.void.bell]
+activity = 0.0
+gain = 0.0
+
+[emotions.void.bell.timbre]
+brightness = 0.15
+hum = 0.82
+decay = 0.85
+
+[emotions.dream.bell]
+activity = 0.28
+gain = 0.32
+
+[emotions.dream.bell.timbre]
+brightness = 0.24
+hum = 0.88
+decay = 0.78
 
 # Independent timbral families for identity transformations.
 
@@ -938,3 +1008,29 @@ texture = { center = 0.98, radius = 0.025 }
 drive = { center = 0.7, radius = 0.06 }
 high_tone = { center = 0.38, radius = 0.06 }
 reverb_mix = { center = 0.52, radius = 0.06 }
+
+
+# Bell families: mellow, glassy, humming, and metallic.
+[[identity.bell]]
+brightness = { center = 0.24, radius = 0.06 }
+hum = { center = 0.68, radius = 0.08 }
+decay = { center = 0.58, radius = 0.06 }
+reverb_mix = { center = 0.35, radius = 0.06 }
+
+[[identity.bell]]
+brightness = { center = 0.58, radius = 0.06 }
+hum = { center = 0.48, radius = 0.08 }
+decay = { center = 0.48, radius = 0.06 }
+reverb_mix = { center = 0.42, radius = 0.06 }
+
+[[identity.bell]]
+brightness = { center = 0.12, radius = 0.04 }
+hum = { center = 0.90, radius = 0.06 }
+decay = { center = 0.82, radius = 0.06 }
+reverb_mix = { center = 0.48, radius = 0.06 }
+
+[[identity.bell]]
+brightness = { center = 0.75, radius = 0.08 }
+hum = { center = 0.55, radius = 0.08 }
+decay = { center = 0.66, radius = 0.06 }
+reverb_mix = { center = 0.32, radius = 0.06 }
