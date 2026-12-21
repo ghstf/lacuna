@@ -3,5 +3,6 @@
 mod app;
 mod audio;
 mod scope;
+mod ui;
 
-pub use app::{set_muted, set_volume, start};
+pub use app::start;

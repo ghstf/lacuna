@@ -1,0 +1,26 @@
+# Configuration format
+version = 1
+
+# Bass synthesis: normalized continuous controls (0–1).
+[bass.parameters]
+morph = 0.35      # Sine → triangle → saw → pulse
+warp = 0.2        # Pulse width and harmonic intensity
+sub = 0.55        # Half-frequency sine mix
+filter = 0.4      # Low-pass cutoff
+resonance = 0.2   # Filter resonance
+motion = 0.15     # Slow waveform and filter movement
+glide = 0.15      # Pitch transition time
+release = 0.3     # Note release time
+octave = "normal" # "down", "normal", or "up"
+level = 0.65      # Voice output level
+
+# Bass distortion: independent clean low end and oversampled dirty signal.
+[bass.distortion]
+drive = 0.5       # Clipping intensity
+dirty = 0.55      # Distorted signal level
+direct = 0.7      # Clean low-frequency signal level
+clean_pass = 0.15 # Clean low-pass cutoff
+low = 0.5         # Dirty low-frequency EQ (0.5 is neutral)
+high = 0.5        # Dirty high-frequency EQ (0.5 is neutral)
+headroom = 0.5    # Clipping threshold
+enabled = true    # Bypass when false

@@ -1,10 +1,7 @@
 const welcome = document.getElementById("welcome");
-const instrument = document.getElementById("instrument");
+const soundscape = document.getElementById("soundscape");
 const button = document.getElementById("start");
 const status = document.getElementById("status");
-const volume = document.getElementById("volume");
-const volumeValue = document.getElementById("volume-value");
-const mute = document.getElementById("mute");
 const base = new URL("./", import.meta.url);
 
 async function load() {
@@ -27,14 +24,23 @@ async function load() {
   });
 
   if (!response.ok) {
-    throw new Error("Could not load the instrument manifest.");
+    throw new Error("Could not load the soundscape manifest.");
   }
 
   const manifest = await response.json();
+  const configResponse = await fetch(new URL("config.toml", base), {
+    cache: "no-cache",
+  });
+
+  if (!configResponse.ok) {
+    throw new Error("Could not load config.toml.");
+  }
+
+  const config = await configResponse.text();
   const bindings = await import(new URL(manifest.module, base));
   const binary = await fetch(new URL(manifest.wasm, base));
   if (!binary.ok || !binary.body) {
-    throw new Error("Could not download the instrument.");
+    throw new Error("Could not download the soundscape.");
   }
 
   let received = 0;
@@ -47,7 +53,7 @@ async function load() {
             100,
             Math.round(received / manifest.compressed_bytes * 100),
           );
-          status.textContent = `Loading the instrument… ${percent}%`;
+          status.textContent = `Loading the soundscape… ${percent}%`;
           controller.enqueue(chunk);
         },
       }),
@@ -64,41 +70,15 @@ async function load() {
 
   button.addEventListener("click", () => {
     button.disabled = true;
-    instrument.hidden = false;
+    soundscape.hidden = false;
 
     try {
       // AudioContext must be created during the user's click.
-      bindings.start();
+      bindings.start(config);
       welcome.hidden = true;
-      volume.addEventListener("input", () => {
-        const value = Number(volume.value);
-        const percent = Math.round(value * 100);
-        volume.style.setProperty("--volume", `${percent}%`);
-        volumeValue.value = `${percent}%`;
-        bindings.set_volume(value);
-      });
-
-      function setMuted(muted) {
-        bindings.set_muted(muted);
-        mute.setAttribute("aria-pressed", String(muted));
-        mute.textContent = muted ? "Unmute" : "Mute";
-      }
-
-      mute.addEventListener("click", () =>
-        setMuted(mute.getAttribute("aria-pressed") !== "true"),
-      );
-
-      window.addEventListener(
-        "keydown",
-        (event) => {
-          if (event.key === "Escape") {
-            setMuted(true);
-          }
-        },
-        { capture: true },
-      );
+      document.getElementById("lacuna").focus();
     } catch (error) {
-      instrument.hidden = true;
+      soundscape.hidden = true;
       button.disabled = false;
       status.textContent = `Could not start audio: ${error.message ?? error}`;
       console.error(error);

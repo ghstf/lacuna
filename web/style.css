@@ -30,7 +30,7 @@ body {
   display: none !important;
 }
 
-#instrument {
+#soundscape {
   position: relative;
   width: 100%;
   height: 100dvh;
@@ -41,114 +41,7 @@ body {
   width: 100%;
   height: 100%;
   touch-action: none;
-}
-
-.master-panel {
-  position: absolute;
-  top: max(26px, env(safe-area-inset-top));
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 5px 18px;
-  border: 1px solid rgb(184 171 199 / 8%);
-  border-radius: 999px;
-  background: rgb(9 8 13 / 38%);
-  font-size: 9px;
-  text-transform: uppercase;
-}
-
-.volume-control {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-#volume {
-  --volume: 50%;
-  --track: rgb(184 171 199 / 15%);
-  --fill: rgb(173 209 199 / 65%);
-  --thumb: #c2dbd4;
-
-  appearance: none;
-  width: 86px;
-  height: 28px;
-  margin: 0;
-  padding: 0;
-  background: transparent;
-  cursor: inherit;
-  touch-action: none;
-}
-
-#volume::-webkit-slider-runnable-track {
-  height: 2px;
-  border-radius: 999px;
-  background: linear-gradient(
-    to right,
-    var(--fill) var(--volume),
-    var(--track) var(--volume)
-  );
-}
-
-#volume::-moz-range-track {
-  height: 2px;
-  border-radius: 999px;
-  background: var(--track);
-}
-
-#volume::-moz-range-progress {
-  height: 2px;
-  border-radius: 999px;
-  background: var(--fill);
-}
-
-#volume::-webkit-slider-thumb {
-  appearance: none;
-  width: 6px;
-  height: 6px;
-  margin-top: -2px;
-  border: 0;
-  border-radius: 50%;
-  background: var(--thumb);
-}
-
-#volume::-moz-range-thumb {
-  width: 6px;
-  height: 6px;
-  border: 0;
-  border-radius: 50%;
-  background: var(--thumb);
-}
-
-#volume-value {
-  width: 30px;
-  font-variant-numeric: tabular-nums;
-}
-
-#mute {
-  min-width: 48px;
-  min-height: 28px;
-  padding: 0 0 0 12px;
-  border: 0;
-  border-left: 1px solid rgb(184 171 199 / 12%);
-  font: inherit;
-  text-transform: inherit;
-  color: rgb(184 171 199 / 65%);
-  background: transparent;
-  cursor: inherit;
-}
-
-#mute:hover,
-#mute[aria-pressed="true"] {
-  color: #c2dbd4;
-}
-
-#volume:focus-visible,
-#mute:focus-visible {
-  outline: 1px solid #a99abb;
-  outline-offset: 3px;
-  border-radius: 4px;
+  outline: none;
 }
 
 #welcome {

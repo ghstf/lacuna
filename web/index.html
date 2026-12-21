@@ -11,6 +11,7 @@
     <link data-trunk rel="copy-file" href="_headers">
     <link data-trunk rel="copy-file" href="style.css">
     <link data-trunk rel="copy-file" href="bootstrap.js">
+    <link data-trunk rel="copy-file" href="config.toml">
     <link data-trunk rel="copy-dir" href="fonts">
     <link data-trunk rel="copy-file" href="cursor.png">
 
@@ -20,24 +21,14 @@
   </head>
 
   <body>
-    <main id="instrument" hidden>
-      <canvas id="lacuna" aria-label="Lacuna stereo output"></canvas>
-
-      <div class="master-panel" aria-label="Master controls">
-        <label class="volume-control" for="volume">
-          <span>Volume</span>
-          <input id="volume" type="range" min="0" max="1" step="0.01" value="0.5">
-          <output id="volume-value" for="volume">50%</output>
-        </label>
-
-        <button id="mute" type="button" aria-pressed="false">Mute</button>
-      </div>
+    <main id="soundscape" hidden>
+      <canvas id="lacuna" tabindex="0" aria-label="Lacuna"></canvas>
     </main>
 
     <section id="welcome" aria-labelledby="title">
       <h1 id="title">Lacuna</h1>
       <button id="start" type="button" disabled>Begin</button>
-      <p id="status" role="status">Loading the instrument…</p>
+      <p id="status" role="status">Loading the soundscape…</p>
       <noscript>Enable JavaScript to play Lacuna.</noscript>
     </section>
   </body>
