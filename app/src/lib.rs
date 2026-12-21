@@ -2,6 +2,7 @@
 
 mod app;
 mod audio;
+mod performance;
 mod scope;
 mod ui;
 

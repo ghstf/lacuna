@@ -8,6 +8,7 @@ fn engine(rate: u32) -> Engine {
         rate,
         Config::parse(include_str!("../../web/config.toml")).unwrap(),
     )
+    .0
 }
 
 #[test]
@@ -93,4 +94,41 @@ fn effect_chain_preserves_stereo_and_declared_order() {
 
     let mut chain = EffectChain::new(vec![Box::new(Offset), Box::new(Double)]);
     assert_eq!(chain.process(input), [2.5, 1.5]);
+}
+
+#[test]
+fn published_timbre_changes_held_bass_without_retriggering() {
+    use lacuna_lib::performance::{BassFamily, BassPerformance};
+
+    let config = Config::parse(include_str!("../../web/config.toml")).unwrap();
+    let mut performance = BassPerformance::new(&config.bass, 42);
+    let (mut changing, mut timbre) = Engine::new(48_000, config);
+    let mut steady = engine(48_000);
+    let controls = Controls::default();
+    let steady_controls = Controls::default();
+    let mut changed_frames = [[0.0; 2]; 8192];
+    let mut steady_frames = [[0.0; 2]; 8192];
+
+    controls.set_note(30, true);
+    steady_controls.set_note(30, true);
+    changing.render(&controls, &mut changed_frames);
+    steady.render(&steady_controls, &mut steady_frames);
+    assert_eq!(changed_frames, steady_frames);
+
+    performance.select(BassFamily::Buzz);
+    performance.advance(60.0);
+    timbre.set_bass_timbre(performance.current());
+    changing.render(&controls, &mut changed_frames);
+    steady.render(&steady_controls, &mut steady_frames);
+
+    let difference: f32 = changed_frames
+        .iter()
+        .zip(steady_frames.iter())
+        .map(|(changed, steady)| {
+            assert!(changed[0].is_finite() && changed[0].abs() <= 0.72);
+            (changed[0] - steady[0]).abs()
+        })
+        .sum();
+
+    assert!(difference > 1.0);
 }

@@ -15,7 +15,7 @@ use bevy::{
 
 use crate::audio::AudioControls;
 
-use super::{INK, MINT, PANEL, label};
+use super::{INK, MINT, PANEL, families, label};
 
 const NOTES: [(u8, &str, KeyCode, &str); 8] = [
     (24, "C1", KeyCode::KeyA, "A"),
@@ -64,44 +64,63 @@ pub(super) fn spawn(parent: &mut ChildSpawnerCommands, font: &Handle<Font>) {
                 Node {
                     width: percent(100),
                     max_width: px(440),
-                    column_gap: px(6),
+                    flex_direction: FlexDirection::Column,
+                    row_gap: px(12),
                     ..default()
                 },
                 Pickable::IGNORE,
             ))
-            .with_children(|row| {
-                for (pitch, title, key, key_label) in NOTES {
-                    row.spawn((
-                        Button,
-                        Hovered::default(),
-                        TabIndex(0),
-                        AuditionNote {
-                            pitch,
-                            key,
-                            held: false,
-                        },
+            .with_children(|group| {
+                families::spawn(group, font);
+
+                group
+                    .spawn((
                         Node {
-                            flex_grow: 1.0,
-                            flex_basis: px(0),
-                            min_width: px(0),
-                            min_height: px(48),
-                            border: UiRect::all(px(1)),
-                            border_radius: BorderRadius::all(px(5)),
-                            flex_direction: FlexDirection::Column,
-                            align_items: AlignItems::Center,
-                            justify_content: JustifyContent::Center,
-                            row_gap: px(4),
+                            width: percent(100),
+                            column_gap: px(6),
                             ..default()
                         },
-                        BackgroundColor(PANEL),
-                        BorderColor::all(Color::srgba(0.72, 0.67, 0.78, 0.12)),
+                        Pickable::IGNORE,
                     ))
-                    .observe(press_note)
-                    .with_children(|button| {
-                        button.spawn(label(font, title, 12.0, INK));
-                        button.spawn(label(font, key_label, 9.0, Color::srgb(0.57, 0.53, 0.62)));
+                    .with_children(|row| {
+                        for (pitch, title, key, key_label) in NOTES {
+                            row.spawn((
+                                Button,
+                                Hovered::default(),
+                                TabIndex(0),
+                                AuditionNote {
+                                    pitch,
+                                    key,
+                                    held: false,
+                                },
+                                Node {
+                                    flex_grow: 1.0,
+                                    flex_basis: px(0),
+                                    min_width: px(0),
+                                    min_height: px(48),
+                                    border: UiRect::all(px(1)),
+                                    border_radius: BorderRadius::all(px(5)),
+                                    flex_direction: FlexDirection::Column,
+                                    align_items: AlignItems::Center,
+                                    justify_content: JustifyContent::Center,
+                                    row_gap: px(4),
+                                    ..default()
+                                },
+                                BackgroundColor(PANEL),
+                                BorderColor::all(Color::srgba(0.72, 0.67, 0.78, 0.12)),
+                            ))
+                            .observe(press_note)
+                            .with_children(|button| {
+                                button.spawn(label(font, title, 12.0, INK));
+                                button.spawn(label(
+                                    font,
+                                    key_label,
+                                    9.0,
+                                    Color::srgb(0.57, 0.53, 0.62),
+                                ));
+                            });
+                        }
                     });
-                }
             });
         });
 }

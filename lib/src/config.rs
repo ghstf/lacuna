@@ -2,6 +2,11 @@ use serde::Deserialize;
 
 use crate::voices::bass::{BassParameters, distortion::DistortionParameters};
 
+mod families;
+
+pub use families::BassFamilies;
+pub(crate) use families::{BassFamilyShape, FamilyRange};
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
@@ -14,6 +19,8 @@ pub struct Config {
 pub struct BassConfig {
     pub parameters: BassParameters,
     pub distortion: DistortionParameters,
+    pub transition_seconds: f32,
+    pub families: BassFamilies,
 }
 
 impl Config {
@@ -42,6 +49,14 @@ impl Config {
                 ));
             }
         }
+
+        let duration = definition.bass.transition_seconds;
+
+        if !duration.is_finite() || duration <= 0.0 {
+            return Err("bass.transition_seconds: expected a finite positive duration".into());
+        }
+
+        definition.bass.families.validate()?;
 
         Ok(definition)
     }

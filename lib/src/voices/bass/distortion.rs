@@ -44,10 +44,12 @@ impl DistortionParameters {
     }
 }
 
-/// Parallel clean and clipped paths, adapted from HRTZ's Blow DSP.
+/// Parallel clean and clipped signal paths.
 pub(super) struct Distortion {
     rate: f32,
     parameters: DistortionParameters,
+    target_drive: f32,
+    smoothing: f32,
     clean: [f32; 2],
     low: f32,
     mid: f32,
@@ -63,6 +65,9 @@ impl Distortion {
         Self {
             rate: sample_rate as f32,
             parameters,
+            target_drive: parameters.drive,
+            // The original distortion smooths controls over a 12 ms time constant.
+            smoothing: 1.0 - (-1.0 / (sample_rate as f32 * 0.012)).exp(),
             clean: [0.0; 2],
             low: 0.0,
             mid: 0.0,
@@ -74,7 +79,13 @@ impl Distortion {
         }
     }
 
+    pub(super) fn set_drive(&mut self, drive: f32) {
+        self.target_drive = drive;
+    }
+
     pub(super) fn sample(&mut self, input: f32) -> f32 {
+        self.parameters.drive += (self.target_drive - self.parameters.drive) * self.smoothing;
+
         let p = self.parameters;
 
         if !p.enabled {

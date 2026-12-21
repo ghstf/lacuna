@@ -1,6 +1,10 @@
 # Configuration format
 version = 1
 
+# Bass family transitions, in seconds.
+[bass]
+transition_seconds = 60.0
+
 # Bass synthesis: normalized continuous controls (0–1).
 [bass.parameters]
 morph = 0.35      # Sine → triangle → saw → pulse
@@ -24,3 +28,45 @@ low = 0.5         # Dirty low-frequency EQ (0.5 is neutral)
 high = 0.5        # Dirty high-frequency EQ (0.5 is neutral)
 headroom = 0.5    # Clipping threshold
 enabled = true    # Bypass when false
+
+# Family centers and exploration radii. Each transformation samples center ± radius.
+
+[bass.families.round]
+morph     = { center = 0.04, radius = 0.04 }
+warp      = { center = 0.04, radius = 0.04 }
+sub       = { center = 0.88, radius = 0.05 }
+filter    = { center = 0.18, radius = 0.05 }
+resonance = { center = 0.08, radius = 0.04 }
+glide     = { center = 0.08, radius = 0.04 }
+release   = { center = 0.64, radius = 0.05 }
+drive     = { center = 0.06, radius = 0.05 }
+
+[bass.families.rubber]
+morph     = { center = 0.36, radius = 0.04 }
+warp      = { center = 0.24, radius = 0.04 }
+sub       = { center = 0.60, radius = 0.05 }
+filter    = { center = 0.48, radius = 0.05 }
+resonance = { center = 0.48, radius = 0.04 }
+glide     = { center = 0.56, radius = 0.04 }
+release   = { center = 0.28, radius = 0.05 }
+drive     = { center = 0.16, radius = 0.05 }
+
+[bass.families.reed]
+morph     = { center = 0.66, radius = 0.04 }
+warp      = { center = 0.38, radius = 0.04 }
+sub       = { center = 0.38, radius = 0.05 }
+filter    = { center = 0.68, radius = 0.05 }
+resonance = { center = 0.20, radius = 0.04 }
+glide     = { center = 0.22, radius = 0.04 }
+release   = { center = 0.48, radius = 0.05 }
+drive     = { center = 0.28, radius = 0.05 }
+
+[bass.families.buzz]
+morph     = { center = 0.94, radius = 0.04 }
+warp      = { center = 0.66, radius = 0.04 }
+sub       = { center = 0.48, radius = 0.05 }
+filter    = { center = 0.80, radius = 0.05 }
+resonance = { center = 0.32, radius = 0.04 }
+glide     = { center = 0.04, radius = 0.04 }
+release   = { center = 0.18, radius = 0.05 }
+drive     = { center = 0.60, radius = 0.05 }

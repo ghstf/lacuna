@@ -5,8 +5,10 @@ use serde::Deserialize;
 use crate::notes::{HeldNote, HeldNotes, NoteMessage};
 
 pub mod distortion;
+pub mod timbre;
 
 use distortion::{Distortion, DistortionParameters};
+use timbre::BassTimbre;
 
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -78,6 +80,7 @@ impl BassParameters {
 pub struct Bass {
     rate: f32,
     parameters: BassParameters,
+    target: BassTimbre,
     distortion: Distortion,
     held: HeldNotes,
     selected: Option<HeldNote>,
@@ -104,6 +107,7 @@ impl Bass {
         Self {
             rate: sample_rate as f32,
             parameters,
+            target: BassTimbre::new(parameters, distortion),
             distortion: Distortion::new(sample_rate, distortion),
             held: HeldNotes::default(),
             selected: None,
@@ -132,7 +136,30 @@ impl Bass {
         }
     }
 
+    pub fn set_timbre(&mut self, timbre: BassTimbre) {
+        self.target = timbre;
+        self.distortion.set_drive(timbre.drive);
+    }
+
+    fn smooth_timbre(&mut self) {
+        // Per-sample control smoothing avoids abrupt changes at block boundaries
+        // and has an approximately 10 ms response at 48 kHz.
+        let step = |current: &mut f32, target: f32| {
+            *current += (target - *current) * 0.002;
+        };
+
+        step(&mut self.parameters.morph, self.target.morph);
+        step(&mut self.parameters.warp, self.target.warp);
+        step(&mut self.parameters.sub, self.target.sub);
+        step(&mut self.parameters.filter, self.target.filter);
+        step(&mut self.parameters.resonance, self.target.resonance);
+        step(&mut self.parameters.glide, self.target.glide);
+        step(&mut self.parameters.release, self.target.release);
+    }
+
     pub fn next_sample(&mut self) -> f32 {
+        self.smooth_timbre();
+
         let p = self.parameters;
         let velocity = self.selected.map_or(0.0, |note| note.velocity);
 

@@ -4,11 +4,12 @@ use bevy::{
     asset::{AssetMetaCheck, AssetPlugin},
     prelude::*,
 };
-use lacuna_lib::{audio::Controls, config::Config};
+use lacuna_lib::{audio::Controls, config::Config, performance::BassPerformance};
 use wasm_bindgen::prelude::*;
 
 use crate::{
     audio::{AudioControls, Playback},
+    performance::{self, PerformanceState, TimbreOutput},
     scope, ui,
 };
 
@@ -24,8 +25,13 @@ pub fn start(config: &str) -> Result<(), JsValue> {
 
     let config = Config::parse(config)
         .map_err(|error| JsValue::from_str(&format!("config.toml: {error}")))?;
+
+    // Seed the independent family-exploration stream once per browser session.
+    let seed = (js_sys::Math::random() * 4_294_967_296.0) as u32;
+    let performance = BassPerformance::new(&config.bass, seed);
+
     let controls = Arc::new(Controls::default());
-    let stream = Playback::start(controls.clone(), config)
+    let (stream, timbre) = Playback::start(controls.clone(), config)
         .map_err(|error| JsValue::from_str(&error.to_string()))?;
 
     STARTED.with(|started| started.set(true));
@@ -51,6 +57,9 @@ pub fn start(config: &str) -> Result<(), JsValue> {
         )
         .insert_resource(ClearColor(Color::srgb(0.025, 0.022, 0.034)))
         .insert_resource(AudioControls(controls))
+        .insert_resource(PerformanceState(performance))
+        .insert_resource(TimbreOutput(timbre))
+        .add_plugins(performance::plugin)
         .insert_non_send(stream)
         .add_plugins(ui::plugin)
         .add_systems(Startup, scope::setup)

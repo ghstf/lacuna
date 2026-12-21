@@ -1,6 +1,21 @@
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 
-use crate::{config::Config, notes::NoteMessage, voices::bass::Bass};
+use triple_buffer::{Input, Output, triple_buffer};
+
+use crate::{
+    config::Config,
+    notes::NoteMessage,
+    voices::bass::{Bass, timbre::BassTimbre},
+};
+
+/// Main-thread producer of complete bass timbre snapshots.
+pub struct TimbreControls(Input<BassTimbre>);
+
+impl TimbreControls {
+    pub fn set_bass_timbre(&mut self, timbre: BassTimbre) {
+        self.0.write(timbre);
+    }
+}
 
 pub const BLOCK_SIZE: usize = 128;
 
@@ -89,6 +104,7 @@ impl Controls {
 /// Owns the prepared voice, its effects and master DSP on the audio thread.
 pub struct Engine {
     bass: Bass,
+    bass_timbre: Output<BassTimbre>,
     audition_notes: [u64; 2],
     sample_rate: f32,
     volume: f32,
@@ -97,21 +113,30 @@ pub struct Engine {
 }
 
 impl Engine {
-    pub fn new(sample_rate: u32, config: Config) -> Self {
-        Self {
+    pub fn new(sample_rate: u32, config: Config) -> (Self, TimbreControls) {
+        let initial = BassTimbre::new(config.bass.parameters, config.bass.distortion);
+        let (input, output) = triple_buffer(&initial);
+
+        let engine = Self {
             bass: Bass::new(sample_rate, config.bass.parameters, config.bass.distortion),
+            bass_timbre: output,
             audition_notes: [0; 2],
             sample_rate: sample_rate as f32,
             volume: 0.0,
             emergency_gain: 1.0,
             trace_stride: 0,
-        }
+        };
+
+        (engine, TimbreControls(input))
     }
 
     /// Accept any frame count, updating audition state at bounded block boundaries.
     pub fn render(&mut self, controls: &Controls, frames: &mut [[f32; 2]]) {
         for block in frames.chunks_mut(BLOCK_SIZE) {
             self.sync_notes(controls);
+
+            // Consume the latest complete target without waiting for the UI thread.
+            self.bass.set_timbre(*self.bass_timbre.read());
 
             for frame in block {
                 let sample = self.bass.next_sample();
@@ -155,7 +180,7 @@ impl Engine {
     fn master(&mut self, controls: &Controls, input: [f32; 2]) -> [f32; 2] {
         let volume = f32::from_bits(controls.volume.load(Ordering::Relaxed));
 
-        // Retain HRTZ's per-sample volume smoother (roughly 10 ms at 48 kHz)
+        // Apply per-sample volume smoothing (roughly 10 ms at 48 kHz)
         // to avoid clicks when the volume control moves.
         self.volume += (volume - self.volume) * 0.002;
 
