@@ -3,6 +3,13 @@ use crate::{
     performance::sound::VoiceGains,
 };
 
+pub(super) struct InstrumentFrames {
+    pub bass: f32,
+    pub pad: [f32; 2],
+    pub strings: [f32; 2],
+    pub noise: [f32; 2],
+}
+
 /// Applies independent post-voice gains and combines the instrument and drum buses.
 pub(super) struct Mixer {
     compressor: Compressor,
@@ -22,18 +29,19 @@ impl Mixer {
 
     pub(super) fn sample(
         &mut self,
-        bass: f32,
-        pad: [f32; 2],
-        strings: [f32; 2],
+        frames: InstrumentFrames,
         drums: [f32; 2],
         key: f32,
         targets: VoiceGains,
     ) -> [f32; 2] {
         self.gains.approach(targets, self.smoothing);
 
-        let bass = bass * self.gains.bass;
+        let bass = frames.bass * self.gains.bass;
         let instruments = std::array::from_fn(|channel| {
-            pad[channel] * self.gains.pad + bass + strings[channel] * self.gains.strings
+            frames.pad[channel] * self.gains.pad
+                + bass
+                + frames.strings[channel] * self.gains.strings
+                + frames.noise[channel] * self.gains.noise
         });
         let drums = drums.map(|sample| sample * self.gains.percussion);
         let key = key * self.gains.percussion;

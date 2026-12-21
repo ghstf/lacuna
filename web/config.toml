@@ -98,11 +98,11 @@ corrosion = 0.40  # Saturation and impact
 level = 0.62      # Voice output level
 
 # Pad synthesis and internal reverb (normalized controls).
-[pad]
+[pad.parameters]
 low_cut = 0.2     # Source high-pass cutoff
 level = 0.72      # Source output level
 
-[pad.timbre]
+[pad.parameters.timbre]
 bloom = 0.38
 fade = 0.65
 color = 0.48
@@ -120,6 +120,54 @@ shimmer = 0.45
 space = 0.65
 depth = 0.65
 erosion = 0.12
+
+# Independent external stereo reverb for the pad, after its internal space.
+[pad.reverb]
+mix = 0.38
+decay = 0.74
+width = 0.85
+
+# Textural noise bed: oscillators, composite, resonant bands and drive feedback.
+[noise.parameters]
+level = 0.65
+
+[noise.parameters.timbre]
+rate_a = 0.27
+rate_b = 0.33
+rate_c = 0.41
+mix_a = 0.54
+mix_b = 0.38
+mix_c = 0.28
+composite = 0.23
+texture = 0.0      # White → brown → held → crackle → gated → broken
+band_95 = 0.43
+band_210 = 0.61
+band_460 = 0.57
+band_1050 = 0.46
+band_2500 = 0.40
+band_5800 = 0.35
+harmonic_feedback = 0.33
+drive = 0.29
+drive_feedback = 0.19
+low_tone = 0.55
+high_tone = 0.46
+
+# Complementary source EQ and low-cut to leave room for the bass.
+[noise.parameters.eq]
+bass = 0.5
+mid = 0.5
+treble = 0.5
+low_cut = 0.5
+
+[noise.drive_reverb]
+mix = 0.32
+drive = 0.16
+decay = 0.6
+
+[noise.reverb]
+mix = 0.38
+decay = 0.74
+width = 0.85
 
 # Plucked strings: independent polyphony and effects.
 [strings.parameters]
@@ -304,6 +352,8 @@ corrosion = 0.08
 gain = 0.225
 
 [emotions.grief.pad]
+reverb_mix = 0.55
+reverb_decay = 0.85
 gain = 0.72
 
 [emotions.grief.pad.parameters]
@@ -334,6 +384,8 @@ breath = 0.7
 gravity = 0.8
 
 [emotions.dread.pad]
+reverb_mix = 0.6
+reverb_decay = 0.85
 gain = 0.52
 
 [emotions.dread.pad.parameters]
@@ -364,6 +416,8 @@ breath = 0.6
 gravity = 0.85
 
 [emotions.panic.pad]
+reverb_mix = 0.2
+reverb_decay = 0.4
 gain = 0.18
 
 [emotions.panic.pad.parameters]
@@ -394,6 +448,8 @@ breath = 0.15
 gravity = 0.15
 
 [emotions.bloom.pad]
+reverb_mix = 0.6
+reverb_decay = 0.9
 gain = 0.86
 
 [emotions.bloom.pad.parameters]
@@ -424,6 +480,8 @@ breath = 0.6
 gravity = 0.48
 
 [emotions.void.pad]
+reverb_mix = 0.8
+reverb_decay = 0.96
 gain = 0.58
 
 [emotions.void.pad.parameters]
@@ -454,6 +512,8 @@ breath = 0.95
 gravity = 0.98
 
 [emotions.dream.pad]
+reverb_mix = 0.7
+reverb_decay = 0.9
 gain = 0.82
 
 [emotions.dream.pad.parameters]
@@ -638,3 +698,69 @@ ghosts = 0.55
 evolve = 0.2
 gate = 0.8
 motion = 0.65
+
+[emotions.grief.noise]
+drive = 0.18
+texture = 0.2
+composite = 0.15
+harmonic_feedback = 0.18
+drive_feedback = 0.1
+high_tone = 0.25
+reverb_mix = 0.55
+reverb_decay = 0.85
+gain = 0.125
+
+[emotions.dread.noise]
+drive = 0.4
+texture = 0.45
+composite = 0.35
+harmonic_feedback = 0.5
+drive_feedback = 0.3
+high_tone = 0.35
+reverb_mix = 0.55
+reverb_decay = 0.8
+gain = 0.225
+
+[emotions.panic.noise]
+drive = 0.7
+texture = 0.95
+composite = 0.6
+harmonic_feedback = 0.55
+drive_feedback = 0.35
+high_tone = 0.65
+reverb_mix = 0.2
+reverb_decay = 0.4
+gain = 0.35
+
+[emotions.bloom.noise]
+drive = 0.14
+texture = 0.28
+composite = 0.16
+harmonic_feedback = 0.14
+drive_feedback = 0.08
+high_tone = 0.56
+reverb_mix = 0.48
+reverb_decay = 0.82
+gain = 0.1
+
+[emotions.void.noise]
+drive = 0.03
+texture = 0.2
+composite = 0.05
+harmonic_feedback = 0.02
+drive_feedback = 0.02
+high_tone = 0.06
+reverb_mix = 0.8
+reverb_decay = 0.96
+gain = 0.03125
+
+[emotions.dream.noise]
+drive = 0.08
+texture = 0.25
+composite = 0.12
+harmonic_feedback = 0.1
+drive_feedback = 0.05
+high_tone = 0.4
+reverb_mix = 0.7
+reverb_decay = 0.9
+gain = 0.075

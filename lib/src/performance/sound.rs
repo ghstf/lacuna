@@ -1,12 +1,13 @@
 use rand::{RngExt, SeedableRng, rngs::SmallRng};
 
 use crate::{
-    config::{BassMood, Config, Mood, PadMood, PercussionMood, StringMood},
+    config::{BassMood, Config, Mood, NoiseMood, PadMood, PercussionMood, StringMood},
     dsp::smoothing::{approach, coefficient},
+    effects::reverb::ReverbParameters,
     music::{harmony::HarmonyParameters, riff::RiffParameters},
     voices::{
-        bass::timbre::BassTimbre, pad::PadParameters, percussion::PercussionParameters,
-        strings::StringTargets,
+        bass::timbre::BassTimbre, noise::NoiseTargets, pad::PadParameters,
+        percussion::PercussionParameters, strings::StringTargets,
     },
 };
 
@@ -19,6 +20,7 @@ pub struct VoiceGains {
     pub percussion: f32,
     pub pad: f32,
     pub strings: f32,
+    pub noise: f32,
 }
 
 impl VoiceGains {
@@ -27,6 +29,7 @@ impl VoiceGains {
         percussion: 1.0,
         pad: 1.0,
         strings: 1.0,
+        noise: 1.0,
     };
 
     pub(crate) fn approach(&mut self, target: Self, coefficient: f32) {
@@ -34,6 +37,7 @@ impl VoiceGains {
         approach(&mut self.percussion, target.percussion, coefficient);
         approach(&mut self.pad, target.pad, coefficient);
         approach(&mut self.strings, target.strings, coefficient);
+        approach(&mut self.noise, target.noise, coefficient);
     }
 }
 
@@ -44,6 +48,8 @@ pub struct SoundTargets {
     pub bass_motion: f32,
     pub percussion: PercussionParameters,
     pub pad: PadParameters,
+    pub pad_reverb: ReverbParameters,
+    pub noise: NoiseTargets,
     pub strings: StringTargets,
     pub riff: RiffParameters,
     pub bass_activity: f32,
@@ -58,7 +64,9 @@ impl SoundTargets {
             bass: BassTimbre::new(config.bass.parameters, config.bass.distortion),
             bass_motion: config.bass.parameters.motion,
             percussion: config.percussion,
-            pad: config.pad,
+            pad: config.pad.parameters,
+            pad_reverb: config.pad.reverb,
+            noise: config.noise,
             strings: config.strings.targets(),
             riff: config.strings.riff,
             bass_activity: 0.0,
@@ -77,6 +85,7 @@ pub struct EmotionSound {
     selected: Option<usize>,
     random: SmallRng,
     strings_random: SmallRng,
+    noise_random: SmallRng,
     bloom_phase: f32,
     gains: VoiceGains,
     harmony_weights: [f32; 6],
@@ -88,7 +97,9 @@ impl EmotionSound {
         let mut random = SmallRng::seed_from_u64(u64::from(seed));
         // Keep new string variations from shifting the other voices’ random stream.
         let mut strings_random = SmallRng::seed_from_u64(u64::from(seed) ^ 0x7374_7267);
-        let current = palette.map(|mood| varied(mood, &mut random, &mut strings_random));
+        let mut noise_random = SmallRng::seed_from_u64(u64::from(seed) ^ 0x6e6f_6973);
+        let current =
+            palette.map(|mood| varied(mood, &mut random, &mut strings_random, &mut noise_random));
         let initial = blend(current, [1.0 / 6.0; 6]);
 
         Self {
@@ -99,12 +110,14 @@ impl EmotionSound {
             selected: None,
             random,
             strings_random,
+            noise_random,
             bloom_phase: 0.0,
             gains: VoiceGains {
                 bass: initial.bass.gain,
                 percussion: initial.percussion.gain,
                 pad: initial.pad.gain,
                 strings: initial.strings.gain,
+                noise: initial.noise.gain,
             },
             harmony_weights: [1.0 / 6.0; 6],
         }
@@ -127,6 +140,7 @@ impl EmotionSound {
                 self.palette[dominant],
                 &mut self.random,
                 &mut self.strings_random,
+                &mut self.noise_random,
             );
             self.selected = Some(dominant);
         }
@@ -156,6 +170,7 @@ impl EmotionSound {
                 - bloom.percussion.gain * sounding[3] * 0.40 * (1.0 - swell),
             pad: mood.pad.gain - bloom.pad.gain * sounding[3] * 0.30 * (1.0 - swell),
             strings: mood.strings.gain - bloom.strings.gain * sounding[3] * 0.38 * (1.0 - swell),
+            noise: mood.noise.gain - bloom.noise.gain * sounding[3] * 0.08 * (1.0 - swell),
         };
 
         self.gains.approach(gain_targets, coefficient(seconds, 1.2));
@@ -170,6 +185,16 @@ impl EmotionSound {
         // Bloom lifts the resonant string body as the gain breathes.
         strings.parameters.timbre.body =
             (strings.parameters.timbre.body + 0.06 * sounding[3] * swell).clamp(0.0, 1.0);
+
+        let mut noise = self.defaults.noise;
+        noise.parameters.timbre.drive = mood.noise.drive;
+        noise.parameters.timbre.texture = mood.noise.texture;
+        noise.parameters.timbre.composite = mood.noise.composite;
+        noise.parameters.timbre.harmonic_feedback = mood.noise.harmonic_feedback;
+        noise.parameters.timbre.drive_feedback = mood.noise.drive_feedback;
+        noise.parameters.timbre.high_tone = mood.noise.high_tone;
+        noise.reverb.mix = mood.noise.reverb_mix;
+        noise.reverb.decay = mood.noise.reverb_decay;
 
         SoundTargets {
             bass: BassTimbre {
@@ -196,6 +221,12 @@ impl EmotionSound {
                 timbre: mood.pad.parameters,
                 ..self.defaults.pad
             },
+            pad_reverb: ReverbParameters {
+                mix: mood.pad.reverb_mix,
+                decay: mood.pad.reverb_decay,
+                ..self.defaults.pad_reverb
+            },
+            noise,
             strings,
             riff: mood.strings.riff,
             bass_activity: b.activity,
@@ -239,8 +270,21 @@ fn interpolate(a: Mood, b: Mood, amount: f32) -> Mood {
         pad: PadMood {
             parameters: a.pad.parameters.interpolate(b.pad.parameters, amount),
             gain: lerp(a.pad.gain, b.pad.gain),
+            reverb_mix: lerp(a.pad.reverb_mix, b.pad.reverb_mix),
+            reverb_decay: lerp(a.pad.reverb_decay, b.pad.reverb_decay),
         },
         harmony: a.harmony.interpolate(b.harmony, amount),
+        noise: NoiseMood {
+            drive: lerp(a.noise.drive, b.noise.drive),
+            texture: lerp(a.noise.texture, b.noise.texture),
+            composite: lerp(a.noise.composite, b.noise.composite),
+            harmonic_feedback: lerp(a.noise.harmonic_feedback, b.noise.harmonic_feedback),
+            drive_feedback: lerp(a.noise.drive_feedback, b.noise.drive_feedback),
+            high_tone: lerp(a.noise.high_tone, b.noise.high_tone),
+            reverb_mix: lerp(a.noise.reverb_mix, b.noise.reverb_mix),
+            reverb_decay: lerp(a.noise.reverb_decay, b.noise.reverb_decay),
+            gain: lerp(a.noise.gain, b.noise.gain),
+        },
         strings: StringMood {
             timbre: a.strings.timbre.interpolate(b.strings.timbre, amount),
             distortion: a
@@ -264,7 +308,12 @@ fn interpolate(a: Mood, b: Mood, amount: f32) -> Mood {
     }
 }
 
-fn varied(mut mood: Mood, random: &mut SmallRng, strings_random: &mut SmallRng) -> Mood {
+fn varied(
+    mut mood: Mood,
+    random: &mut SmallRng,
+    strings_random: &mut SmallRng,
+    noise_random: &mut SmallRng,
+) -> Mood {
     let [energy, color, space, motion] = std::array::from_fn(|_| random.random_range(-1.0..1.0));
     let mut vary = |value, axis, span| vary_value(value, axis, span, random);
 
@@ -326,6 +375,19 @@ fn varied(mut mood: Mood, random: &mut SmallRng, strings_random: &mut SmallRng) 
     strings.riff.motion = vary_string(strings.riff.motion, motion, None);
 
     strings.gain = (strings.gain * strings_random.random_range(0.9..1.1)).clamp(0.0, 1.0);
+
+    // Preserve existing random sequences while varying the added noise bed.
+    let mut vary_noise = |value, axis, span| vary_value(value, axis, span, noise_random);
+    let noise = &mut mood.noise;
+    noise.drive = vary_noise(noise.drive, energy, None);
+    noise.texture = vary_noise(noise.texture, color, None);
+    noise.composite = vary_noise(noise.composite, energy, None);
+    noise.harmonic_feedback = vary_noise(noise.harmonic_feedback, motion, None);
+    noise.drive_feedback = vary_noise(noise.drive_feedback, motion, None);
+    noise.high_tone = vary_noise(noise.high_tone, color, None);
+    noise.reverb_mix = vary_noise(noise.reverb_mix, space, None);
+    noise.reverb_decay = vary_noise(noise.reverb_decay, space, None);
+    noise.gain = (noise.gain * noise_random.random_range(0.9..1.1)).clamp(0.0, 1.0);
 
     mood
 }

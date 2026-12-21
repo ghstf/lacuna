@@ -43,6 +43,7 @@ pub fn start(config: &str) -> Result<(), JsValue> {
     controls.set_pad_enabled(true);
     controls.set_bass_follow_enabled(true);
     controls.set_strings_enabled(true);
+    controls.set_noise_enabled(true);
     let (stream, output) = Playback::start(controls.clone(), config, seed(), initial)
         .map_err(|error| JsValue::from_str(&error.to_string()))?;
 

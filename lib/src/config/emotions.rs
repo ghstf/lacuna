@@ -42,6 +42,8 @@ pub struct PercussionMood {
 pub struct PadMood {
     pub parameters: PadTimbre,
     pub gain: f32,
+    pub reverb_mix: f32,
+    pub reverb_decay: f32,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize)]
@@ -57,11 +59,26 @@ pub struct StringMood {
 
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct NoiseMood {
+    pub drive: f32,
+    pub texture: f32,
+    pub composite: f32,
+    pub harmonic_feedback: f32,
+    pub drive_feedback: f32,
+    pub high_tone: f32,
+    pub reverb_mix: f32,
+    pub reverb_decay: f32,
+    pub gain: f32,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Mood {
     pub bass: BassMood,
     pub percussion: PercussionMood,
     pub pad: PadMood,
     pub strings: StringMood,
+    pub noise: NoiseMood,
     pub harmony: HarmonyParameters,
 }
 
@@ -132,7 +149,28 @@ impl EmotionConfig {
                 ),
                 ("harmony", &mood.harmony.continuous()[..]),
                 ("pad.parameters", &mood.pad.parameters.continuous()[..]),
-                ("pad", &[("gain", mood.pad.gain)][..]),
+                (
+                    "pad",
+                    &[
+                        ("gain", mood.pad.gain),
+                        ("reverb_mix", mood.pad.reverb_mix),
+                        ("reverb_decay", mood.pad.reverb_decay),
+                    ][..],
+                ),
+                (
+                    "noise",
+                    &[
+                        ("drive", mood.noise.drive),
+                        ("texture", mood.noise.texture),
+                        ("composite", mood.noise.composite),
+                        ("harmonic_feedback", mood.noise.harmonic_feedback),
+                        ("drive_feedback", mood.noise.drive_feedback),
+                        ("high_tone", mood.noise.high_tone),
+                        ("reverb_mix", mood.noise.reverb_mix),
+                        ("reverb_decay", mood.noise.reverb_decay),
+                        ("gain", mood.noise.gain),
+                    ][..],
+                ),
                 (
                     "strings",
                     &[

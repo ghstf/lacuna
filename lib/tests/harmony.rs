@@ -131,7 +131,7 @@ fn bass_follows_sustained_chords_and_preserves_rests() {
 #[test]
 fn pad_releases_old_notes_into_stereo_tails() {
     let config = config();
-    let mut pad = Pad::new(48_000, config.pad, 42);
+    let mut pad = Pad::new(48_000, config.pad.parameters, 42);
     pad.note(NoteMessage::On {
         id: 0,
         note: 52,
@@ -196,6 +196,6 @@ fn rejects_empty_scale_list_and_invalid_pad_controls() {
     assert!(
         Config::parse(&valid.replace("bloom = 0.38", "bloom = 1.2"))
             .unwrap_err()
-            .contains("pad.timbre.bloom")
+            .contains("pad.parameters.timbre.bloom")
     );
 }

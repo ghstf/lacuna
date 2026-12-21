@@ -11,6 +11,7 @@ use crate::{
     },
     voices::{
         bass::{BassParameters, distortion::DistortionParameters},
+        noise::NoiseTargets,
         pad::PadParameters,
         percussion::PercussionParameters,
         strings::{
@@ -25,7 +26,7 @@ mod validation;
 
 use validation::normalized;
 
-pub use emotions::{BassMood, EmotionConfig, Mood, PadMood, PercussionMood, StringMood};
+pub use emotions::{BassMood, EmotionConfig, Mood, NoiseMood, PadMood, PercussionMood, StringMood};
 
 pub use families::BassFamilies;
 pub(crate) use families::{BassFamilyShape, FamilyRange};
@@ -38,7 +39,8 @@ pub struct Config {
     pub emotions: EmotionConfig,
     pub bass: BassConfig,
     pub percussion: PercussionParameters,
-    pub pad: PadParameters,
+    pub pad: PadConfig,
+    pub noise: NoiseTargets,
     pub strings: StringConfig,
     pub master: CompressorParameters,
 }
@@ -59,6 +61,13 @@ pub struct BassConfig {
     pub distortion: DistortionParameters,
     pub transition_bars: f32,
     pub families: BassFamilies,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PadConfig {
+    pub parameters: PadParameters,
+    pub reverb: ReverbParameters,
 }
 
 #[derive(Debug, Deserialize)]
@@ -123,14 +132,29 @@ impl Config {
             return Err("music.register: expected a register between 0 and 3".into());
         }
         normalized("music.harmony", &definition.music.harmony.continuous())?;
-        normalized("pad.timbre", &definition.pad.timbre.continuous())?;
         normalized(
-            "pad",
+            "pad.parameters.timbre",
+            &definition.pad.parameters.timbre.continuous(),
+        )?;
+        normalized(
+            "pad.parameters",
             &[
-                ("low_cut", definition.pad.low_cut),
-                ("level", definition.pad.level),
+                ("low_cut", definition.pad.parameters.low_cut),
+                ("level", definition.pad.parameters.level),
             ],
         )?;
+
+        normalized("pad.reverb", &definition.pad.reverb.continuous())?;
+
+        let noise = &definition.noise;
+        normalized(
+            "noise.parameters.timbre",
+            &noise.parameters.timbre.continuous(),
+        )?;
+        normalized("noise.parameters.eq", &noise.parameters.eq.continuous())?;
+        normalized("noise.parameters", &[("level", noise.parameters.level)])?;
+        normalized("noise.drive_reverb", &noise.drive_reverb.continuous())?;
+        normalized("noise.reverb", &noise.reverb.continuous())?;
 
         let strings = &definition.strings;
         normalized(

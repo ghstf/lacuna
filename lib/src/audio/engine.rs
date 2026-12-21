@@ -2,13 +2,18 @@ use triple_buffer::{Output, triple_buffer};
 
 use crate::{
     config::Config,
+    effects::reverb::Reverb,
     music::ensemble::{Ensemble, PadChange},
     notes::NoteMessage,
     performance::sound::SoundTargets,
-    voices::{bass::Bass, pad::Pad, percussion::Percussion, strings::Strings},
+    voices::{bass::Bass, noise::Noise, pad::Pad, percussion::Percussion, strings::Strings},
 };
 
-use super::{Controls, PerformanceControls, master::Master, mixer::Mixer};
+use super::{
+    Controls, PerformanceControls,
+    master::Master,
+    mixer::{InstrumentFrames, Mixer},
+};
 
 pub const BLOCK_SIZE: usize = 128;
 
@@ -16,6 +21,8 @@ pub const BLOCK_SIZE: usize = 128;
 pub struct Engine {
     bass: Bass,
     pad: Pad,
+    pad_reverb: Reverb,
+    noise: Noise,
     percussion: Percussion,
     strings: Strings,
     ensemble: Ensemble,
@@ -33,7 +40,9 @@ impl Engine {
 
         let engine = Self {
             bass: Bass::new(sample_rate, config.bass.parameters, config.bass.distortion),
-            pad: Pad::new(sample_rate, config.pad, seed64 ^ 0x7061_6400),
+            pad: Pad::new(sample_rate, config.pad.parameters, seed64 ^ 0x7061_6400),
+            pad_reverb: Reverb::new(sample_rate, config.pad.reverb),
+            noise: Noise::new(sample_rate, config.noise, seed64 ^ 0x6e6f_6973),
             percussion: Percussion::new(sample_rate, config.percussion, seed),
             strings: Strings::new(sample_rate, config.strings.targets(), seed64 ^ 0x7374_7267),
             ensemble: Ensemble::new(sample_rate, &config.music, seed64),
@@ -55,6 +64,7 @@ impl Engine {
             self.percussion.set_parameters(targets.percussion);
             self.pad.set_parameters(targets.pad);
             self.strings.set_targets(targets.strings);
+            self.noise.set_targets(targets.noise);
 
             let revision = controls.pattern_revision();
 
@@ -67,6 +77,7 @@ impl Engine {
             let pad_enabled = controls.pad_enabled();
             let bass_enabled = controls.bass_follow_enabled();
             let strings_enabled = controls.strings_enabled();
+            let noise_enabled = controls.noise_enabled();
 
             for frame in block {
                 let music =
@@ -98,11 +109,18 @@ impl Engine {
 
                 let bass = self.bass.next_sample();
                 let (drums, key) = self.percussion.sample(music.clock, percussion_enabled);
-                let pad = self.pad.next_sample();
+                let pad = self
+                    .pad_reverb
+                    .sample(self.pad.next_sample(), targets.pad_reverb);
                 let strings = self.strings.next_sample();
-                let mixed = self
-                    .mixer
-                    .sample(bass, pad, strings, drums, key, targets.gains);
+                let noise = self.noise.next_sample(noise_enabled);
+                let frames = InstrumentFrames {
+                    bass,
+                    pad,
+                    strings,
+                    noise,
+                };
+                let mixed = self.mixer.sample(frames, drums, key, targets.gains);
 
                 *frame = self.master.sample(controls, mixed);
             }
