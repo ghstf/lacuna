@@ -26,6 +26,7 @@ pub(crate) struct Ensemble {
     bass: BassFollower,
     riff: Riff,
     pad_playing: bool,
+    revision: u32,
 }
 
 impl Ensemble {
@@ -39,11 +40,23 @@ impl Ensemble {
             bass: BassFollower::new(sample_rate),
             riff: Riff::new(seed ^ 0x7269_6666),
             pad_playing: false,
+            revision: 0,
         }
     }
 
     pub(crate) fn bars(&self) -> f64 {
         self.clock.bars()
+    }
+
+    pub(crate) fn set_identity(&mut self, targets: &SoundTargets) {
+        if let Some(identity) = targets.identity {
+            let regenerate = self.revision != targets.identity_revision;
+            self.harmony.request_identity(identity, regenerate);
+            if regenerate {
+                self.riff.regenerate();
+                self.revision = targets.identity_revision;
+            }
+        }
     }
 
     pub(crate) fn tick(

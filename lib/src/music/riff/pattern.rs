@@ -67,7 +67,7 @@ impl Pattern {
         }
     }
 
-    fn regenerate(&mut self) {
+    pub(super) fn regenerate(&mut self) {
         self.grouping = self.random.random_range(0..3);
 
         for step in 0..STEPS {

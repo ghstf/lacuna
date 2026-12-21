@@ -1,17 +1,21 @@
 use bevy::{
     ecs as bevy_ecs,
     picking::{
-        events::PointerPress,
+        events::{PointerCancel, PointerPress, PointerRelease},
         hover::PointerCaptureMap,
         pointer::{PointerButton, PointerId, PointerLocation, PointerMap, PointerPressState},
     },
     prelude::*,
     window::PrimaryWindow,
 };
-use lacuna_lib::performance::field::{MOODS, anchor};
+use lacuna_lib::performance::{
+    field::{MOODS, anchor},
+    gesture::{Gesture, recognize},
+};
 
 use crate::{
-    performance::{self, FieldState},
+    audio::AudioControls,
+    performance::{self, FieldState, PerformanceState, SoundOutput, SoundState},
     scope,
 };
 
@@ -29,6 +33,13 @@ struct MoodLabel(usize);
 
 #[derive(Resource, Default)]
 struct Grab(Option<PointerId>);
+
+#[derive(Resource, Default)]
+struct Stroke {
+    pointer: Option<PointerId>,
+    points: Vec<Vec2>,
+    fade: f32,
+}
 
 #[derive(Clone, Copy)]
 struct Geometry {
@@ -69,14 +80,17 @@ impl Geometry {
 }
 
 pub(super) fn plugin(app: &mut App) {
-    app.init_resource::<Grab>().add_systems(
-        Update,
-        (
-            update_grab.before(performance::advance),
-            labels,
-            lifeform::draw.after(performance::advance),
-        ),
-    );
+    app.init_resource::<Grab>()
+        .init_resource::<Stroke>()
+        .add_systems(
+            Update,
+            (
+                update_grab.before(performance::advance),
+                labels,
+                draw_stroke,
+                lifeform::draw.after(performance::advance),
+            ),
+        );
 }
 
 pub(super) fn spawn(parent: &mut ChildSpawnerCommands, font: &Handle<Font>) {
@@ -93,7 +107,9 @@ pub(super) fn spawn(parent: &mut ChildSpawnerCommands, font: &Handle<Font>) {
             Pickable::default(),
             FieldSurface,
         ))
-        .observe(press);
+        .observe(press)
+        .observe(release)
+        .observe(cancel);
 
     for (index, name) in MOODS.into_iter().enumerate() {
         parent.spawn((
@@ -113,21 +129,32 @@ fn press(
     mut grab: ResMut<Grab>,
     mut field: ResMut<FieldState>,
     mut captures: ResMut<PointerCaptureMap>,
+    mut stroke: ResMut<Stroke>,
 ) {
-    if event.button != PointerButton::Primary || grab.0.is_some() {
+    if event.button != PointerButton::Primary || grab.0.is_some() || stroke.pointer.is_some() {
         return;
     }
 
     let geometry = Geometry::new(&window);
     let cursor = event.pointer.position;
+    if cursor.y < TOP || cursor.y > geometry.window.y - geometry.bottom {
+        return;
+    }
+
     let near_target = cursor.distance(geometry.point(field.0.target())) < 24.0;
-    let near_lifeform =
-        cursor.distance(geometry.point(field.0.position())) < (geometry.radius * 0.30).max(24.0);
+    let near_lifeform = cursor.distance(geometry.point(field.0.appearance().0))
+        < (geometry.radius * 0.30).max(24.0);
 
     if near_target || near_lifeform {
         grab.0 = Some(event.pointer.id);
         captures.capture(event.pointer.id, event.entity, event.hit.clone());
         field.0.drag(geometry.normalized(cursor));
+    } else {
+        stroke.pointer = Some(event.pointer.id);
+        stroke.points.clear();
+        stroke.points.push(cursor);
+        stroke.fade = 2.2;
+        captures.capture(event.pointer.id, event.entity, event.hit.clone());
     }
 }
 
@@ -138,7 +165,29 @@ fn update_grab(
     mut grab: ResMut<Grab>,
     mut captures: ResMut<PointerCaptureMap>,
     mut field: ResMut<FieldState>,
+    mut stroke: ResMut<Stroke>,
 ) {
+    if let Some(pointer) = stroke.pointer {
+        if !window.focused {
+            stroke.pointer = None;
+            stroke.points.clear();
+            captures.release(pointer);
+        } else if let Some(location) = pointers
+            .get_entity(pointer)
+            .and_then(|entity| states.get(entity).ok())
+            .and_then(|(location, _)| location.location())
+        {
+            if stroke.points.len() < 4096
+                && stroke
+                    .points
+                    .last()
+                    .is_some_and(|point| point.distance(location.position) > 2.0)
+            {
+                stroke.points.push(location.position);
+            }
+        }
+    }
+
     let Some(pointer) = grab.0 else {
         return;
     };
@@ -176,5 +225,70 @@ fn labels(
         // The monospaced 12px labels are about seven pixels wide per character.
         node.left = px(point.x - MOODS[mood.0].len() as f32 * 3.5);
         node.top = px(point.y - 8.0);
+    }
+}
+
+fn release(
+    event: On<PointerRelease>,
+    window: Single<&Window, With<PrimaryWindow>>,
+    mut stroke: ResMut<Stroke>,
+    mut field: ResMut<FieldState>,
+    mut performance: ResMut<PerformanceState>,
+    mut sound: ResMut<SoundState>,
+    controls: Res<AudioControls>,
+    mut output: ResMut<SoundOutput>,
+    mut captures: ResMut<PointerCaptureMap>,
+) {
+    if stroke.pointer != Some(event.pointer.id) || event.button != PointerButton::Primary {
+        return;
+    }
+
+    stroke.pointer = None;
+    captures.release(event.pointer.id);
+    if !window.focused {
+        stroke.points.clear();
+        return;
+    }
+
+    if stroke.points.len() < 4096 {
+        stroke.points.push(event.pointer.position);
+    }
+    match recognize(&stroke.points) {
+        Some(Gesture::Morph) => sound.morph(&mut performance.0),
+        Some(Gesture::Rebirth) => {
+            sound.rebirth(&mut performance.0, &mut field.0, &controls, &mut output)
+        }
+        None => {}
+    }
+}
+
+fn cancel(
+    event: On<PointerCancel>,
+    mut stroke: ResMut<Stroke>,
+    mut captures: ResMut<PointerCaptureMap>,
+) {
+    if stroke.pointer == Some(event.pointer.id) {
+        stroke.pointer = None;
+        stroke.points.clear();
+        captures.release(event.pointer.id);
+    }
+}
+
+fn draw_stroke(
+    window: Single<&Window, With<PrimaryWindow>>,
+    time: Res<Time>,
+    mut stroke: ResMut<Stroke>,
+    mut gizmos: Gizmos,
+) {
+    if stroke.pointer.is_none() {
+        stroke.fade = (stroke.fade - time.delta_secs()).max(0.0);
+    }
+
+    let geometry = Geometry::new(&window);
+    if stroke.fade > 0.0 {
+        gizmos.linestrip_2d(
+            stroke.points.iter().map(|point| geometry.world(*point)),
+            Color::srgba(0.73, 0.65, 0.85, stroke.fade / 2.2 * 0.65),
+        );
     }
 }

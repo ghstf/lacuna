@@ -73,6 +73,10 @@ impl Riff {
         }
     }
 
+    pub(crate) fn regenerate(&mut self) {
+        self.pattern.regenerate();
+    }
+
     /// At most a release followed by a new pluck can occur on one sample.
     pub fn tick(
         &mut self,

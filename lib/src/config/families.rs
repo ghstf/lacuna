@@ -10,7 +10,7 @@ pub(crate) struct FamilyRange {
 }
 
 impl FamilyRange {
-    fn validate(self, path: &str) -> Result<(), String> {
+    pub(super) fn validate(self, path: &str) -> Result<(), String> {
         normalized(path, &[("center", self.center), ("radius", self.radius)])
     }
 }

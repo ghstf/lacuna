@@ -86,6 +86,32 @@ impl HarmonyParameters {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Palette {
+    Minor,
+    Suspended,
+    Hollow,
+    Luminous,
+}
+
+impl Palette {
+    fn weights(self) -> [f32; 5] {
+        match self {
+            Self::Minor => [0.48, 0.30, 0.06, 0.14, 0.02],
+            Self::Suspended => [0.10, 0.20, 0.05, 0.62, 0.03],
+            Self::Hollow => [0.08, 0.45, 0.35, 0.12, 0.0],
+            Self::Luminous => [0.45, 0.45, 0.02, 0.08, 0.0],
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HarmonyIdentity {
+    pub key: Key,
+    pub register: u8,
+    pub palette: Palette,
+}
+
 #[derive(Clone, Copy)]
 enum Shape {
     Triad,
@@ -199,6 +225,9 @@ pub struct Harmony {
     current: Option<Chord>,
     shape: Shape,
     phrases: u32,
+    requested: Option<HarmonyIdentity>,
+    palette: Option<Palette>,
+    regenerate: bool,
 }
 
 impl Harmony {
@@ -213,6 +242,9 @@ impl Harmony {
             current: None,
             shape: Shape::Triad,
             phrases: 0,
+            requested: None,
+            palette: None,
+            regenerate: false,
         };
 
         // The first cell always returns to the tonic.
@@ -223,6 +255,11 @@ impl Harmony {
         }
 
         harmony
+    }
+
+    pub fn request_identity(&mut self, identity: HarmonyIdentity, regenerate: bool) {
+        self.requested = Some(identity);
+        self.regenerate |= regenerate;
     }
 
     pub fn current(&self) -> Option<Chord> {
@@ -239,7 +276,24 @@ impl Harmony {
             return None;
         }
 
+        if let Some(identity) = self.requested {
+            self.key = identity.key;
+            self.register = identity.register;
+        }
+
+        if self.regenerate {
+            self.index = 0;
+            self.cells[0].breath = self.random.random();
+            for index in 1..8 {
+                self.cells[index] = self.cell(self.cells[index - 1].degree, p, 0);
+            }
+            self.regenerate = false;
+        }
+
         if self.index == 0 {
+            let requested_palette = self.requested.map(|identity| identity.palette);
+            let palette_changed = requested_palette != self.palette;
+            self.palette = requested_palette;
             let mood = choose(&mut self.random, weights);
 
             if self.phrases > 0 {
@@ -252,7 +306,9 @@ impl Harmony {
             }
 
             // Keep a voicing character for at least two phrases, then favor continuity.
-            if self.phrases == 0 || (self.phrases.is_multiple_of(2) && self.random.random_bool(0.3))
+            if palette_changed
+                || self.phrases == 0
+                || (self.phrases.is_multiple_of(2) && self.random.random_bool(0.3))
             {
                 let palette = [
                     [0.42, 0.26, 0.03, 0.26, 0.01],
@@ -263,7 +319,15 @@ impl Harmony {
                     [0.30, 0.47, 0.05, 0.18, 0.0],
                 ][mood];
 
-                self.shape = Shape::ALL[choose(&mut self.random, palette)];
+                let weights = if let Some(identity) = self.palette {
+                    let identity = identity.weights();
+                    // Identity contributes three quarters of the voicing preference.
+                    std::array::from_fn(|index| palette[index] * 0.25 + identity[index] * 0.75)
+                } else {
+                    palette
+                };
+
+                self.shape = Shape::ALL[choose(&mut self.random, weights)];
             }
 
             self.phrases = self.phrases.wrapping_add(1);

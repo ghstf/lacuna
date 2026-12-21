@@ -22,6 +22,7 @@ use crate::{
 
 mod emotions;
 mod families;
+pub(crate) mod identity;
 mod validation;
 
 use validation::normalized;
@@ -37,6 +38,7 @@ pub struct Config {
     version: u32,
     pub music: MusicConfig,
     pub emotions: EmotionConfig,
+    pub identity: identity::IdentityFamilies,
     pub bass: BassConfig,
     pub percussion: PercussionParameters,
     pub pad: PadConfig,
@@ -177,6 +179,7 @@ impl Config {
         normalized("strings.riff", &strings.riff.continuous())?;
 
         definition.bass.families.validate()?;
+        definition.identity.validate()?;
         definition.emotions.validate()?;
 
         Ok(definition)

@@ -199,3 +199,47 @@ fn rejects_empty_scale_list_and_invalid_pad_controls() {
             .contains("pad.parameters.timbre.bloom")
     );
 }
+
+#[test]
+fn requested_identity_waits_for_the_next_chord_boundary() {
+    use lacuna_lib::music::harmony::{HarmonyIdentity, Palette};
+
+    let config = config();
+    let mut parameters = config.music.harmony;
+    parameters.pace = 0.0;
+    parameters.breath = 1.0;
+    let initial = Key {
+        tonic: 0,
+        scale: Scale::Minor,
+    };
+    let mut harmony = Harmony::new(initial, 2, 42, parameters);
+    let weights = [1.0 / 6.0; 6];
+    let first = harmony.tick(pulse(0), parameters, weights).unwrap();
+
+    let key = Key {
+        tonic: 6,
+        scale: Scale::Major,
+    };
+    harmony.request_identity(
+        HarmonyIdentity {
+            key,
+            register: 1,
+            palette: Palette::Luminous,
+        },
+        true,
+    );
+    for step in 1..4 {
+        assert!(harmony.tick(pulse(step), parameters, weights).is_none());
+        assert_eq!(harmony.current(), Some(first));
+    }
+
+    let chord = harmony.tick(pulse(4), parameters, weights).unwrap();
+    let allowed =
+        std::array::from_fn::<_, 7, _>(|degree| (key.tonic + key.scale.step(degree as u8)) % 12);
+    assert!(
+        chord
+            .notes()
+            .iter()
+            .all(|note| allowed.contains(&(note % 12)))
+    );
+}

@@ -3,8 +3,8 @@ use lacuna_lib::{
     audio::PerformanceControls,
     config::Config,
     performance::{
-        BassPerformance,
         field::EmotionField,
+        identity::Identity,
         sound::{EmotionSound, SoundTargets},
     },
 };
@@ -12,7 +12,7 @@ use lacuna_lib::{
 use crate::audio::AudioControls;
 
 #[derive(Resource)]
-pub(super) struct PerformanceState(pub(super) BassPerformance);
+pub(super) struct PerformanceState(pub(super) Identity);
 
 #[derive(Resource)]
 pub(super) struct FieldState(pub(super) EmotionField);
@@ -20,20 +20,67 @@ pub(super) struct FieldState(pub(super) EmotionField);
 #[derive(Resource)]
 pub(super) struct SoundState {
     sound: EmotionSound,
+    baseline: SoundTargets,
     seconds_per_bar: f32,
+    transition_bars: f32,
+    opening: f32,
 }
 
 impl SoundState {
     pub(super) fn new(config: &Config, seed: u32) -> Self {
         Self {
             sound: EmotionSound::new(config, seed),
-            // Four beats per bar, sixty seconds per minute.
+            baseline: SoundTargets::new(config),
             seconds_per_bar: 240.0 / config.music.tempo,
+            transition_bars: config.bass.transition_bars,
+            opening: 0.0,
         }
     }
 
     pub(super) fn initial(&mut self, field: &EmotionField) -> SoundTargets {
-        self.sound.advance(field, 0.0, 0.0)
+        self.baseline = self.sound.advance(field, 0.0, 0.0);
+
+        self.baseline
+    }
+
+    pub(super) fn morph(&self, identity: &mut Identity) {
+        identity.morph(&self.baseline);
+    }
+
+    pub(super) fn rebirth(
+        &mut self,
+        identity: &mut Identity,
+        field: &mut EmotionField,
+        controls: &AudioControls,
+        output: &mut SoundOutput,
+    ) {
+        if controls.0.playing() {
+            field.rebirth(self.transition_bars);
+        } else {
+            field.opening();
+            self.sound.arrive(field);
+            self.baseline = self.sound.advance(field, 0.0, 0.0);
+            self.opening = 0.0;
+        }
+
+        identity.rebirth(&self.baseline);
+        controls.0.new_percussion_pattern();
+        let mut targets = identity.advance(self.baseline, 0.0);
+        self.apply_opening(&mut targets);
+        output.0.publish(targets);
+        controls.0.set_muted(false);
+        controls.0.set_playing(true);
+    }
+
+    fn apply_opening(&self, targets: &mut SoundTargets) {
+        // Ease the ensemble into its first four bars.
+        let t = (self.opening / 4.0).min(1.0);
+        let gain = t * t * (3.0 - 2.0 * t);
+        targets.gains.bass *= gain;
+        targets.gains.percussion *= gain;
+        targets.gains.pad *= gain;
+        targets.gains.strings *= gain;
+        targets.gains.noise *= gain;
     }
 }
 
@@ -56,14 +103,12 @@ pub(super) fn advance(
     let elapsed = (bars - *previous_bars) as f32;
     *previous_bars = bars;
 
-    // Both the journey and timbre ramps follow the audio clock, even while muted.
     let seconds = elapsed * sound.seconds_per_bar;
     field.0.advance(elapsed, seconds);
-    let mut targets = sound.sound.advance(&field.0, elapsed, seconds);
-
-    performance.0.set_baseline(targets.bass);
-    performance.0.advance(elapsed);
-    targets.bass = performance.0.current();
+    sound.baseline = sound.sound.advance(&field.0, elapsed, seconds);
+    let mut targets = performance.0.advance(sound.baseline, elapsed);
+    sound.opening += elapsed;
+    sound.apply_opening(&mut targets);
 
     output.0.publish(targets);
 }

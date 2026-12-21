@@ -1,7 +1,7 @@
 use std::f32::consts::{PI, TAU};
 
 use bevy::{prelude::*, window::PrimaryWindow};
-use lacuna_lib::performance::field::{anchor, weights};
+use lacuna_lib::performance::field::{EmotionField, anchor, weights};
 
 use crate::{
     audio::AudioControls,
@@ -50,13 +50,14 @@ pub(super) fn draw(
         ((peak * 3.0).clamp(0.0, 1.0) - animation.amplitude) * (1.0 - (-10.0 * dt).exp());
     animation.wander +=
         (f32::from(field.0.wandering()) - animation.wander) * (1.0 - (-4.0 * dt).exp());
-    animation.morph +=
-        (f32::from(performance.0.is_transitioning()) - animation.morph) * (1.0 - (-4.0 * dt).exp());
+    animation.morph = performance.0.morph_strength();
 
     guides(&mut gizmos, geometry);
     orbit(&mut gizmos, geometry, t, animation.wander);
+    rebirth_trail(&mut gizmos, geometry, &field.0);
 
-    let origin = geometry.point(field.0.position());
+    let (position, opacity) = field.0.appearance();
+    let origin = geometry.point(position);
     let target = geometry.point(field.0.target());
     gizmos.line_2d(
         geometry.world(origin),
@@ -76,7 +77,7 @@ pub(super) fn draw(
             .map(|(rgb, weight)| rgb[channel] * weight)
             .sum()
     });
-    contours(&mut gizmos, geometry, origin, tint, t, &animation);
+    contours(&mut gizmos, geometry, origin, tint, t, &animation, opacity);
 }
 
 fn guides(gizmos: &mut Gizmos, geometry: Geometry) {
@@ -128,6 +129,31 @@ fn orbit(gizmos: &mut Gizmos, geometry: Geometry, time: f32, opacity: f32) {
     }
 }
 
+fn rebirth_trail(gizmos: &mut Gizmos, geometry: Geometry, field: &EmotionField) {
+    let Some((points, opacity)) = field.rebirth_trail() else {
+        return;
+    };
+
+    // The violet trail brightens toward the moving lifeform.
+    for (index, pair) in points.windows(2).enumerate() {
+        let strength = (index + 1) as f32 / (points.len() - 1) as f32;
+        gizmos.line_2d(
+            geometry.world(geometry.point(pair[0])),
+            geometry.world(geometry.point(pair[1])),
+            Color::srgba(0.76, 0.61, 0.90, strength.powi(2) * 0.60 * opacity),
+        );
+    }
+
+    for (index, point) in points.iter().step_by(6).enumerate().take(8) {
+        let strength = index as f32 / 8.0;
+        gizmos.circle_2d(
+            geometry.world(geometry.point(*point)),
+            1.5 + 2.5 * strength,
+            Color::srgba(0.76, 0.61, 0.90, 0.35 * strength * opacity),
+        );
+    }
+}
+
 fn contours(
     gizmos: &mut Gizmos,
     geometry: Geometry,
@@ -135,6 +161,7 @@ fn contours(
     tint: [f32; 3],
     time: f32,
     animation: &Animation,
+    opacity: f32,
 ) {
     let amplitude = animation.amplitude;
     let morph = animation.morph;
@@ -171,7 +198,7 @@ fn contours(
                 0.48 + tint[0] * 0.36 + morph * 0.04 * (time * 0.7 + f * TAU).sin(),
                 0.37 + tint[1] * 0.36 + morph * 0.045 * (time * 0.6 - f * TAU).cos(),
                 0.61 + tint[2] * 0.36,
-                (0.08 + f * 0.27 + morph * 0.04) * fill,
+                (0.08 + f * 0.27 + morph * 0.04) * fill * opacity,
             ),
         );
     }
@@ -193,7 +220,12 @@ fn contours(
 
             gizmos.linestrip_2d(
                 points,
-                Color::srgba(0.66 + 0.12 * phase.sin(), 0.79, 0.89, morph * 0.36),
+                Color::srgba(
+                    0.66 + 0.12 * phase.sin(),
+                    0.79,
+                    0.89,
+                    morph * 0.36 * opacity,
+                ),
             );
         }
     }

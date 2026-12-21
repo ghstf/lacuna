@@ -4,7 +4,10 @@ use crate::{
     config::{BassMood, Config, Mood, NoiseMood, PadMood, PercussionMood, StringMood},
     dsp::smoothing::{approach, coefficient},
     effects::reverb::ReverbParameters,
-    music::{harmony::HarmonyParameters, riff::RiffParameters},
+    music::{
+        harmony::{HarmonyIdentity, HarmonyParameters},
+        riff::RiffParameters,
+    },
     voices::{
         bass::timbre::BassTimbre, noise::NoiseTargets, pad::PadParameters,
         percussion::PercussionParameters, strings::StringTargets,
@@ -44,6 +47,8 @@ impl VoiceGains {
 /// One coherent parameter snapshot for all voices and their mix gains.
 #[derive(Clone, Copy)]
 pub struct SoundTargets {
+    pub identity: Option<HarmonyIdentity>,
+    pub identity_revision: u32,
     pub bass: BassTimbre,
     pub bass_motion: f32,
     pub percussion: PercussionParameters,
@@ -61,6 +66,8 @@ pub struct SoundTargets {
 impl SoundTargets {
     pub fn new(config: &Config) -> Self {
         Self {
+            identity: None,
+            identity_revision: 0,
             bass: BassTimbre::new(config.bass.parameters, config.bass.distortion),
             bass_motion: config.bass.parameters.motion,
             percussion: config.percussion,
@@ -121,6 +128,18 @@ impl EmotionSound {
             },
             harmony_weights: [1.0 / 6.0; 6],
         }
+    }
+
+    pub fn arrive(&mut self, field: &EmotionField) {
+        self.harmony_weights = weights(field.position());
+        let mood = blend(self.current, self.harmony_weights);
+        self.gains = VoiceGains {
+            bass: mood.bass.gain,
+            percussion: mood.percussion.gain,
+            pad: mood.pad.gain,
+            strings: mood.strings.gain,
+            noise: mood.noise.gain,
+        };
     }
 
     pub fn advance(&mut self, field: &EmotionField, bars: f32, seconds: f32) -> SoundTargets {
@@ -197,6 +216,8 @@ impl EmotionSound {
         noise.reverb.decay = mood.noise.reverb_decay;
 
         SoundTargets {
+            identity: None,
+            identity_revision: 0,
             bass: BassTimbre {
                 morph: b.morph,
                 warp: b.warp,

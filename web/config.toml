@@ -16,7 +16,7 @@ evolve = 0.25
 breath = 0.3
 gravity = 0.6
 
-# Bass family transitions, in bars.
+# Family transition duration for all voices, in bars.
 [bass]
 transition_bars = 28.0
 
@@ -764,3 +764,177 @@ high_tone = 0.4
 reverb_mix = 0.7
 reverb_decay = 0.9
 gain = 0.075
+
+# Independent timbral families for identity transformations.
+
+[[identity.percussion]]
+tone = { center = 0.08, radius = 0.04 }
+decay = { center = 0.54, radius = 0.06 }
+corrosion = { center = 0.06, radius = 0.06 }
+
+[[identity.percussion]]
+tone = { center = 0.28, radius = 0.04 }
+decay = { center = 0.12, radius = 0.06 }
+corrosion = { center = 0.18, radius = 0.06 }
+
+[[identity.percussion]]
+tone = { center = 0.14, radius = 0.04 }
+decay = { center = 0.32, radius = 0.06 }
+corrosion = { center = 0.44, radius = 0.06 }
+
+[[identity.percussion]]
+tone = { center = 0.62, radius = 0.04 }
+decay = { center = 0.64, radius = 0.06 }
+corrosion = { center = 0.68, radius = 0.06 }
+
+[[identity.pad]]
+bloom = { center = 0.72, radius = 0.04 }
+fade = { center = 0.76, radius = 0.04 }
+color = { center = 0.38, radius = 0.05 }
+glass = { center = 0.12, radius = 0.04 }
+shadow = { center = 0.3, radius = 0.04 }
+shimmer = { center = 0.24, radius = 0.05 }
+unison = { center = 0.7, radius = 0.05 }
+detune = { center = 0.14, radius = 0.04 }
+motion = { center = 0.14, radius = 0.04 }
+swarm = { center = 0.12, radius = 0.04 }
+reverb_mix = { center = 0.58, radius = 0.05 }
+
+[[identity.pad]]
+bloom = { center = 0.04, radius = 0.04 }
+fade = { center = 0.24, radius = 0.04 }
+color = { center = 0.78, radius = 0.05 }
+glass = { center = 0.92, radius = 0.04 }
+shadow = { center = 0.08, radius = 0.04 }
+shimmer = { center = 0.72, radius = 0.05 }
+unison = { center = 0.12, radius = 0.05 }
+detune = { center = 0.04, radius = 0.04 }
+motion = { center = 0.24, radius = 0.04 }
+swarm = { center = 0.06, radius = 0.04 }
+reverb_mix = { center = 0.22, radius = 0.05 }
+
+[[identity.pad]]
+bloom = { center = 0.5, radius = 0.04 }
+fade = { center = 0.9, radius = 0.04 }
+color = { center = 0.64, radius = 0.05 }
+glass = { center = 0.42, radius = 0.04 }
+shadow = { center = 0.12, radius = 0.04 }
+shimmer = { center = 0.94, radius = 0.05 }
+unison = { center = 0.88, radius = 0.05 }
+detune = { center = 0.32, radius = 0.04 }
+motion = { center = 0.46, radius = 0.04 }
+swarm = { center = 0.36, radius = 0.04 }
+reverb_mix = { center = 0.8, radius = 0.05 }
+
+[[identity.pad]]
+bloom = { center = 0.94, radius = 0.04 }
+fade = { center = 0.96, radius = 0.04 }
+color = { center = 0.1, radius = 0.05 }
+glass = { center = 0.06, radius = 0.04 }
+shadow = { center = 0.92, radius = 0.04 }
+shimmer = { center = 0.1, radius = 0.05 }
+unison = { center = 0.52, radius = 0.05 }
+detune = { center = 0.52, radius = 0.04 }
+motion = { center = 0.08, radius = 0.04 }
+swarm = { center = 0.6, radius = 0.04 }
+reverb_mix = { center = 0.7, radius = 0.05 }
+
+[[identity.strings]]
+material = { center = 0.2, radius = 0.05 }
+tension = { center = 0.04, radius = 0.04 }
+attack = { center = 0.16, radius = 0.05 }
+decay = { center = 0.6, radius = 0.05 }
+body = { center = 0.52, radius = 0.06 }
+detune = { center = 0.04, radius = 0.04 }
+strum = { center = 0.22, radius = 0.05 }
+drive = { center = 0.1, radius = 0.05 }
+feedback = { center = 0.08, radius = 0.04 }
+reverb_mix = { center = 0.45, radius = 0.06 }
+
+[[identity.strings]]
+material = { center = 0.06, radius = 0.05 }
+tension = { center = 0.1, radius = 0.04 }
+attack = { center = 0.48, radius = 0.05 }
+decay = { center = 0.2, radius = 0.05 }
+body = { center = 0.18, radius = 0.06 }
+detune = { center = 0.06, radius = 0.04 }
+strum = { center = 0.0, radius = 0.05 }
+drive = { center = 0.06, radius = 0.05 }
+feedback = { center = 0.02, radius = 0.04 }
+reverb_mix = { center = 0.14, radius = 0.06 }
+
+[[identity.strings]]
+material = { center = 0.56, radius = 0.05 }
+tension = { center = 0.2, radius = 0.04 }
+attack = { center = 0.08, radius = 0.05 }
+decay = { center = 0.92, radius = 0.05 }
+body = { center = 0.76, radius = 0.06 }
+detune = { center = 0.28, radius = 0.04 }
+strum = { center = 0.68, radius = 0.05 }
+drive = { center = 0.18, radius = 0.05 }
+feedback = { center = 0.24, radius = 0.04 }
+reverb_mix = { center = 0.78, radius = 0.06 }
+
+[[identity.strings]]
+material = { center = 0.88, radius = 0.05 }
+tension = { center = 0.68, radius = 0.04 }
+attack = { center = 0.78, radius = 0.05 }
+decay = { center = 0.44, radius = 0.05 }
+body = { center = 0.3, radius = 0.06 }
+detune = { center = 0.62, radius = 0.04 }
+strum = { center = 0.42, radius = 0.05 }
+drive = { center = 0.68, radius = 0.05 }
+feedback = { center = 0.48, radius = 0.04 }
+reverb_mix = { center = 0.54, radius = 0.06 }
+
+[[identity.noise]]
+rate_a = { center = 0.12, radius = 0.04 }
+rate_b = { center = 0.19, radius = 0.04 }
+rate_c = { center = 0.3, radius = 0.04 }
+mix_a = { center = 0.18, radius = 0.06 }
+mix_b = { center = 0.12, radius = 0.06 }
+mix_c = { center = 0.3, radius = 0.06 }
+composite = { center = 0.08, radius = 0.06 }
+texture = { center = 0.04, radius = 0.025 }
+drive = { center = 0.14, radius = 0.06 }
+high_tone = { center = 0.58, radius = 0.06 }
+reverb_mix = { center = 0.7, radius = 0.06 }
+
+[[identity.noise]]
+rate_a = { center = 0.24, radius = 0.04 }
+rate_b = { center = 0.3, radius = 0.04 }
+rate_c = { center = 0.17, radius = 0.04 }
+mix_a = { center = 0.62, radius = 0.06 }
+mix_b = { center = 0.38, radius = 0.06 }
+mix_c = { center = 0.14, radius = 0.06 }
+composite = { center = 0.22, radius = 0.06 }
+texture = { center = 0.2, radius = 0.025 }
+drive = { center = 0.32, radius = 0.06 }
+high_tone = { center = 0.12, radius = 0.06 }
+reverb_mix = { center = 0.45, radius = 0.06 }
+
+[[identity.noise]]
+rate_a = { center = 0.48, radius = 0.04 }
+rate_b = { center = 0.61, radius = 0.04 }
+rate_c = { center = 0.39, radius = 0.04 }
+mix_a = { center = 0.25, radius = 0.06 }
+mix_b = { center = 0.58, radius = 0.06 }
+mix_c = { center = 0.45, radius = 0.06 }
+composite = { center = 0.54, radius = 0.06 }
+texture = { center = 0.6, radius = 0.025 }
+drive = { center = 0.48, radius = 0.06 }
+high_tone = { center = 0.72, radius = 0.06 }
+reverb_mix = { center = 0.28, radius = 0.06 }
+
+[[identity.noise]]
+rate_a = { center = 0.66, radius = 0.04 }
+rate_b = { center = 0.42, radius = 0.04 }
+rate_c = { center = 0.76, radius = 0.04 }
+mix_a = { center = 0.64, radius = 0.06 }
+mix_b = { center = 0.32, radius = 0.06 }
+mix_c = { center = 0.6, radius = 0.06 }
+composite = { center = 0.78, radius = 0.06 }
+texture = { center = 0.98, radius = 0.025 }
+drive = { center = 0.7, radius = 0.06 }
+high_tone = { center = 0.38, radius = 0.06 }
+reverb_mix = { center = 0.52, radius = 0.06 }

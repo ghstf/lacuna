@@ -19,6 +19,7 @@ pub const TRACE_FRAMES: usize = 256;
 pub struct Controls {
     volume: AtomicU32,
     muted: AtomicBool,
+    playing: AtomicBool,
     percussion_enabled: AtomicBool,
     pad_enabled: AtomicBool,
     bass_follow_enabled: AtomicBool,
@@ -35,6 +36,7 @@ impl Default for Controls {
         Self {
             volume: AtomicU32::new(0.5_f32.to_bits()),
             muted: AtomicBool::new(false),
+            playing: AtomicBool::new(true),
             percussion_enabled: AtomicBool::new(false),
             pad_enabled: AtomicBool::new(false),
             bass_follow_enabled: AtomicBool::new(false),
@@ -107,6 +109,14 @@ impl Controls {
 
     pub fn new_percussion_pattern(&self) {
         self.pattern_revision.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub fn playing(&self) -> bool {
+        self.playing.load(Ordering::Acquire)
+    }
+
+    pub fn set_playing(&self, playing: bool) {
+        self.playing.store(playing, Ordering::Release);
     }
 
     pub fn muted(&self) -> bool {

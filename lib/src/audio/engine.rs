@@ -58,7 +58,13 @@ impl Engine {
     /// Accept any frame count, updating performance targets at bounded block boundaries.
     pub fn render(&mut self, controls: &Controls, frames: &mut [[f32; 2]]) {
         for block in frames.chunks_mut(BLOCK_SIZE) {
+            if !controls.playing() {
+                block.fill([0.0; 2]);
+                continue;
+            }
+
             let targets = *self.targets.read();
+            self.ensemble.set_identity(&targets);
             self.bass.set_timbre(targets.bass);
             self.bass.set_motion(targets.bass_motion);
             self.percussion.set_parameters(targets.percussion);

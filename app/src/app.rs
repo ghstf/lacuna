@@ -7,7 +7,7 @@ use bevy::{
 use lacuna_lib::{
     audio::Controls,
     config::Config,
-    performance::{BassPerformance, field::EmotionField},
+    performance::{field::EmotionField, identity::Identity},
 };
 use wasm_bindgen::prelude::*;
 
@@ -32,13 +32,13 @@ pub fn start(config: &str) -> Result<(), JsValue> {
 
     // Independent streams keep wandering, family exploration and rhythm unrelated.
     let seed = || (js_sys::Math::random() * (f64::from(u32::MAX) + 1.0)) as u32;
-    let mut performance = BassPerformance::new(&config.bass, seed());
+    let mut performance = Identity::new(&config, seed());
     let field = EmotionField::new(config.emotions, seed());
     let mut sound = SoundState::new(&config, seed());
-    let initial = sound.initial(&field);
-    performance.set_baseline(initial.bass);
+    let initial = performance.advance(sound.initial(&field), 0.0);
 
     let controls = Arc::new(Controls::default());
+    controls.set_playing(false);
     controls.set_percussion_enabled(true);
     controls.set_pad_enabled(true);
     controls.set_bass_follow_enabled(true);

@@ -1,4 +1,6 @@
 pub mod field;
+pub mod gesture;
+pub mod identity;
 pub mod sound;
 mod wander;
 
